@@ -20,8 +20,8 @@ export default function CameraScanner({ onComplete }) {
   const [result, setResult] = useState(null); // {raw_text, count, pages}
   const [status, setStatus] = useState("ካሜራ አብራ ወይም ምስሎች ጨምር");
 
-  const addShot = (url) => setShots((s) => [...s, url]);
-  const removeShot = (i) => setShots((s) => s.filter((_, idx) => idx !== i));
+  const addShot = (url) => setShots((s) => [...s, { id: crypto.randomUUID(), url }]);
+  const removeShot = (id) => setShots((s) => s.filter((x) => x.id !== id));
 
   const onCapture = () => {
     const url = cam.capture();
@@ -44,7 +44,7 @@ export default function CameraScanner({ onComplete }) {
     if (shots.length === 0) { toast.error("መጀመሪያ ምስል ያንሱ"); return; }
     setBusy(true); setProgress(10); setStatus("ሰነዱ በ AI እየተነበበ ነው…");
     try {
-      const blobs = await Promise.all(shots.map(dataUrlToBlob));
+      const blobs = await Promise.all(shots.map((x) => dataUrlToBlob(x.url)));
       const res = await scanDocuments(blobs, (p) => setProgress(Math.min(90, p)));
       setProgress(100);
       setResult(res);
@@ -152,9 +152,9 @@ export default function CameraScanner({ onComplete }) {
               <div className="overline text-muted-foreground mb-1">ገጾች ({shots.length})</div>
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {shots.map((s, i) => (
-                  <div key={i} className="relative shrink-0" data-testid="shot-thumb">
-                    <img src={s} alt={`shot ${i + 1}`} className="h-16 w-16 object-cover border border-border" />
-                    <button onClick={() => removeShot(i)} data-testid="remove-shot-btn"
+                  <div key={s.id} className="relative shrink-0" data-testid="shot-thumb">
+                    <img src={s.url} alt={`shot ${i + 1}`} className="h-16 w-16 object-cover border border-border" />
+                    <button onClick={() => removeShot(s.id)} data-testid="remove-shot-btn"
                       className="absolute -top-1.5 -right-1.5 h-5 w-5 bg-destructive text-white flex items-center justify-center">
                       <X className="h-3 w-3" />
                     </button>

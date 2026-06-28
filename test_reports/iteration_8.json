@@ -1,0 +1,29 @@
+{
+  "summary": "Frontend-only regression for CameraScanner stable-key fix + export dropdown. All four required scenarios PASS against REACT_APP_BACKEND_URL: (1) 3 distinct test images imported via file-input render 3 shot-thumb thumbnails and scan-btn shows 'ስካን አድርግ (3)'. (2) Removing the MIDDLE thumb leaves exactly 2 thumbnails whose data-URL signatures match the original 1st and 3rd in order — confirming the stable-key {id,url} fix works correctly (the previously buggy index-key would have left thumbs[0]+thumbs[1] visually showing the wrong images). scan-btn count updates to (2). (3) Clicking scan-btn fires POST /api/v1/documents/scan and returns HTTP 200; scan-status updates to '✓ 0 ስም ከ2 ገጽ ተገኝቷል' (OCR found 0 names on synthetic color blocks, expected), and the captured-shots strip is cleared on success. (4) Export dropdown: clicking export-btn opens menu containing all five items (export-xlsx, export-pdf, export-csv, export-json, export-md); clicking export-csv with a record present returns HTTP 200 with Content-Type: text/csv; charset=utf-8 and Content-Disposition: attachment; filename=\"ayine_*.csv\"; success toast 'ወደ CSV ተላከ' appears. Note: when records list is empty, export-csv intentionally aborts with toast 'ምንም ሰው የለም ለማውጣት' and does NOT call the API — this is correct guarded behavior in NameTracker.doExport, not a bug.",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/frontend/src/components/CameraScanner.jsx",
+    "/app/frontend/src/lib/api.js",
+    "/app/frontend/src/pages/NameTracker.jsx"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "CameraScanner stable-key change is correctly applied: shots is [{id, url}], addShot uses crypto.randomUUID(), removeShot filters by id, render uses key={s.id}. Verified by signature-matching: after removing index 1, remaining thumbs have signatures [sig_of_image_1, sig_of_image_3] in that exact order — proves the bug fix.",
+    "Minor: CameraScanner.onCapture computes the toast count as `shots.length + 1` referencing the stale closure value of shots — works in practice because state is updated immediately after via addShot, but the displayed status string is technically computed from pre-update state. Not a functional bug.",
+    "NameTracker.doExport correctly guards empty-records case with toast 'ምንም ሰው የለም ለማውጣት' before calling exportRecords. This is why a download is not triggered on a fresh DB.",
+    "api.exportRecords uses Blob URL + programmatic a.click() download pattern. In Playwright this does NOT always fire the 'download' event (the test had to verify via the /v1/export response and Content-Disposition header instead). In a real browser this works fine. No action needed."
+  ],
+  "updated_files": [],
+  "success_rate": { "backend": "skipped", "frontend": "100%" },
+  "test_credentials": "Not used (anonymous public ledger).",
+  "seed_data_creation": "Added 1 blank record via add-row-btn during export regression and DELETED it via delete-record-btn at end. DB is back to empty state. The OCR scan returned 0 detected names from synthetic color images so no records were inadvertently created from the scan path.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "CameraScanner testids: file-input (hidden multi-image input — use page.set_input_files), shot-thumb, remove-shot-btn, scan-btn, scan-status, scan-preview, ocr-result. The component verifies a stable-key bug fix in shots state. To test 'middle removed correctly', hash the img@src data URL of each shot-thumb BEFORE removal, remove index 1, then re-hash and assert remaining order == [sig0, sig2]. POST /api/v1/documents/scan accepts multipart and is slow (~10-30s OCR via gpt-4o) — wait for shot-thumb to disappear from DOM, up to 90s. Export dropdown lives in NameTracker; doExport guards records.length === 0 and shows error toast WITHOUT calling API — add a record first via add-row-btn or new-contact-btn modal. The download pattern is blob URL + a.click(), so 'download' event may not fire in Playwright — use page.expect_response(/v1/export) and check status==200 + Content-Disposition header for verification.",
+  "rca of the issue": "N/A — pure verification pass. Bug fix (CameraScanner shots stable-key) is confirmed working correctly."
+}
