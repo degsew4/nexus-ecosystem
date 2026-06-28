@@ -118,13 +118,13 @@ export default function NameTracker() {
           <table className="w-full border-collapse text-sm" data-testid="records-table">
             <thead>
               <tr className="bg-secondary/40 border-b border-border">
-                <th className="overline text-muted-foreground px-3 py-3">ፎቶ</th>
-                <th className="text-right overline text-muted-foreground px-3 py-3">ሙሉ ስም / ስልክ</th>
-                <th className="overline text-[hsl(var(--success))] px-3 py-3">ተመልሷል</th>
-                <th className="overline text-destructive px-3 py-3">አልተመለሰም</th>
-                <th className="text-right overline text-muted-foreground px-3 py-3">ይገባኛል</th>
-                <th className="overline text-muted-foreground px-3 py-3">ብዛት</th>
-                <th className="px-3 py-3"></th>
+                <th className="px-2 py-3"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ፎቶ</span></th>
+                <th className="px-2 py-3 text-right"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ሙሉ ስም / ስልክ</span></th>
+                <th className="px-2 py-3"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-[hsl(var(--success))]">ተመልሷል</span></th>
+                <th className="px-2 py-3"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-destructive">አልተመለሰም</span></th>
+                <th className="px-2 py-3 text-right"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ይገባኛል</span></th>
+                <th className="px-2 py-3"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ብዛት</span></th>
+                <th className="px-2 py-3"></th>
               </tr>
             </thead>
             <tbody>
