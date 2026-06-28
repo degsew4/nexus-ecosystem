@@ -80,13 +80,19 @@ class Repository:
         return await db[COLLECTION].find_one({"id": record_id, "owner": owner}, {"_id": 0})
 
     async def update(self, record_id: str, owner: Optional[str], update: RecordUpdate) -> Optional[dict]:
+        target = await db[COLLECTION].find_one({"id": record_id, "owner": owner, "deleted": False}, {"_id": 0})
+        if not target:
+            return None
         patch = {k: v for k, v in update.model_dump().items() if v is not None}
         if patch:
-            await db[COLLECTION].update_one({"id": record_id, "owner": owner}, {"$set": patch})
+            await db[COLLECTION].update_one({"id": record_id, "owner": owner, "deleted": False}, {"$set": patch})
         return await self.get(record_id, owner)
 
     async def set_photo(self, record_id: str, owner: Optional[str], photo: str) -> Optional[dict]:
-        await db[COLLECTION].update_one({"id": record_id, "owner": owner}, {"$set": {"photo": photo}})
+        res = await db[COLLECTION].update_one(
+            {"id": record_id, "owner": owner, "deleted": False}, {"$set": {"photo": photo}})
+        if res.matched_count == 0:
+            return None
         return await self.get(record_id, owner)
 
     async def soft_delete(self, record_id: str, owner: Optional[str]) -> bool:

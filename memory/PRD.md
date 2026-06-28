@@ -1,37 +1,45 @@
-# የአይኔ ብርሃን — Amharic Name-Ledger OCR
+# የአይኔ ብርሃን (Ayine) — Amharic Name-Ledger OCR + Radio
 
 ## Original Problem Statement
-User first supplied a Python OCR project tree, then a Jinja/Bootstrap template for an Amharic
-camera-OCR name-ledger app ("የአይኔ ብርሃን"). User approved: replace the previous raw-text OCR app,
-keep React + FastAPI + MongoDB stack, do STRUCTURED extraction, save + editable, Amharic UI.
+Amharic camera-OCR name-ledger app (from a user-supplied Jinja/Bootstrap template), rebuilt and
+extended in React + FastAPI + MongoDB. User asked (and approved "do everything"): search, live
+Ethiopian + Israeli radio around the header, sci-fi dashboard, radio features, settings area
+(fonts/size/style), optional login for privacy, recycle bin for deletions, and per-record phone +
+photo fields — mobile-friendly and light on memory.
 
 ## Architecture
-- **Frontend:** React 19 single page (`pages/NameTracker.jsx`), @tanstack/react-query, sonner, lucide-react, Tailwind. Noto Sans Ethiopic for Amharic glyphs; Swiss/Klein-blue accents.
-- **Backend:** FastAPI (`server.py`, `ocr_engine.py`, `preprocessing.py`, `storage.py`).
-- **OCR:** `emergentintegrations` LlmChat → OpenAI **gpt-4o** vision (EMERGENT_LLM_KEY). Returns JSON {raw_text, records[]}.
-- **DB:** MongoDB collection `name_records`.
+- **Frontend:** React 19 + react-router, @tanstack/react-query, sonner, lucide-react, Tailwind.
+  Sci-fi neon theme system via CSS variables (themes: neon/matrix/synthwave/amber/light), font &
+  size switchable in Settings (persisted in localStorage: ayine.theme/font/size). Noto Sans Ethiopic for Amharic.
+- **Backend:** FastAPI — server.py, auth.py (JWT), ocr_engine.py (gpt-4o vision), preprocessing.py,
+  storage.py (owner scoping + soft-delete), radio.py (radio-browser.info), pdf_service.py.
+- **DB:** MongoDB — name_records (with owner, deleted, phone, photo), users, login_attempts.
 
-## Data Model — NameRecord
-full_name (str), returned (bool, ተመልሷል/አልተመለሰም), claim (str, ይገባኛል), quantity (int, ብዛት), source, created_at.
+## Auth (JWT, optional)
+- httpOnly cookies (same-origin) + Bearer fallback. Anonymous = shared public ledger (owner=null);
+  logged-in = private ledger scoped to user id. Admin seeded: admin@ayine.app / admin123.
 
-## API (all under /api)
-- `POST /api/v1/documents/upload` (multipart image + source_type) → {raw_text, count, records[], preview}; persists records.
-- `GET /api/v1/records?search=` ; `POST /api/v1/records` (blank row)
-- `PATCH /api/v1/records/{id}` (full_name/returned/claim/quantity) ; `DELETE /api/v1/records/{id}`
-- `GET /api/v1/stats` → {total, returned, not_returned, quantity}
+## API (under /api)
+- auth: /auth/register, /auth/login, /auth/logout, /auth/me, /auth/refresh
+- records: GET/POST /v1/records, PATCH/DELETE(soft) /v1/records/{id}, POST /v1/records/{id}/photo
+- trash: GET /v1/trash, POST /v1/trash/{id}/restore, DELETE /v1/trash/{id}, DELETE /v1/trash
+- stats: GET /v1/stats {total, returned, not_returned, quantity, trash}
+- radio: GET /v1/radio/stations (Ethiopia + Israel, https streams, cached 1h)
+- OCR: POST /v1/documents/upload -> {raw_text, count, records[], preview}; extracts full_name, phone, returned, quantity, claim
 
-## Implemented (2026-06-26)
-- Camera capture (getUserMedia) + file upload → vision OCR → structured rows auto-filled.
-- Editable records table (inline name/claim/quantity edits, returned/not-returned toggles, add/delete rows).
-- Stats cards (total / returned / not-returned / total quantity), upload progress, Amharic UI.
-- Tested: 13/13 backend pytest + full frontend flow (file-upload path) — 100% pass.
+## Implemented (2026-06-28)
+- Live radio bar (real ET + IL stations, HTML5 audio, volume, now-playing equalizer).
+- Sci-fi neon UI + Settings (theme/font/size). Optional JWT login + per-user private ledgers.
+- Recycle bin (soft-delete → restore/purge/empty; soft-deleted rows are read-only).
+- Records: search, phone (auto-extracted) + photo upload per row, inline editing.
+- Tested: iteration_3 suite 12/12 backend + full frontend E2E — 100% pass. Soft-delete read-only fix verified (PATCH/photo on trashed → 404).
 
 ## Backlog / Next
-- P1: Camera tested only on real device (headless has no camera) — verify on phone/HTTPS.
-- P1: Export list to CSV/Excel; bulk mark-returned.
-- P2: Better OCR fallback filtering (avoid header lines becoming records); search box in UI.
-- P2: Auth + per-user ledgers; offline/PWA capture.
+- P1: Verify camera on a real phone (headless has none); favorite radio stations.
+- P1: CSV/Excel export; bulk "mark all returned".
+- P2: Brute-force lockout keys on proxy IP (use email/X-Forwarded-For); silence expected 401 on /auth/me bootstrap.
+- P2: Forgot/reset password flow.
 
 ## Notes
-- Regression suite: /app/backend/tests/test_name_ledger_api.py
-- For automated frontend tests use data-testid="file-input" (camera unavailable in headless).
+- Regression suite: /app/backend/tests/test_iteration3_api.py
+- Frontend OCR auto-tests must use data-testid="file-input" (camera needs real device/HTTPS getUserMedia).
