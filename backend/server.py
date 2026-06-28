@@ -1,89 +1,171 @@
-from fastapi import FastAPI, APIRouter
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
 import logging
+import time
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
 
+from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+import os  # noqa: E402
+from fastapi import FastAPI, APIRouter, UploadFile, File, HTTPException  # noqa: E402
+from starlette.middleware.cors import CORSMiddleware  # noqa: E402
 
-# Create the main app without a prefix
-app = FastAPI()
+from ocr_engine import run_ocr  # noqa: E402
+from preprocessing import preprocess_image, make_thumbnail  # noqa: E402
+from postprocessing import clean_text, compute_metrics  # noqa: E402
+from pdf_service import pdf_to_images  # noqa: E402
+from storage import (  # noqa: E402
+    repository, OCRDocument, PageResult, OCRDocumentSummary,
+)
 
-# Create a router with the /api prefix
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+logger = logging.getLogger("ocr")
+
+app = FastAPI(title="Lumen OCR API")
 api_router = APIRouter(prefix="/api")
 
+IMAGE_MIMES = {"image/png", "image/jpeg", "image/jpg", "image/webp"}
+PDF_MIMES = {"application/pdf"}
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Lumen OCR API", "status": "ok"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.post("/ocr", response_model=OCRDocument)
+async def perform_ocr(file: UploadFile = File(...)):
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty file uploaded")
 
-# Include the router in the main app
+    mime = (file.content_type or "").lower()
+    filename = file.filename or "upload"
+    is_pdf = mime in PDF_MIMES or filename.lower().endswith(".pdf")
+    is_image = mime in IMAGE_MIMES or filename.lower().endswith(
+        (".png", ".jpg", ".jpeg", ".webp")
+    )
+
+    if not (is_pdf or is_image):
+        raise HTTPException(
+            status_code=415,
+            detail="Unsupported file type. Upload a PNG, JPG, WEBP image or a PDF.",
+        )
+
+    start = time.time()
+    try:
+        if is_pdf:
+            page_images = pdf_to_images(content)
+            if not page_images:
+                raise HTTPException(status_code=400, detail="PDF has no pages")
+            file_type = "pdf"
+            preview = make_thumbnail(page_images[0])
+            raw_pages = page_images
+        else:
+            file_type = "image"
+            preview = make_thumbnail(content)
+            raw_pages = [content]
+
+        pages: list[PageResult] = []
+        combined_parts: list[str] = []
+        confidences: list[int] = []
+        language = "Unknown"
+
+        for idx, img_bytes in enumerate(raw_pages, start=1):
+            processed = preprocess_image(img_bytes)
+            result = await run_ocr(processed)
+            text = clean_text(result.get("text", ""))
+            metrics = compute_metrics(text)
+            conf = result.get("confidence", 0)
+            if result.get("language") and result["language"] != "Unknown":
+                language = result["language"]
+            confidences.append(conf)
+            combined_parts.append(text)
+            pages.append(PageResult(
+                page=idx, text=text, confidence=conf,
+                char_count=metrics["char_count"], word_count=metrics["word_count"],
+            ))
+
+        full_text = clean_text("\n\n".join(p for p in combined_parts if p))
+        total_metrics = compute_metrics(full_text)
+        avg_conf = round(sum(confidences) / len(confidences)) if confidences else 0
+        processing_ms = int((time.time() - start) * 1000)
+
+        doc = OCRDocument(
+            filename=filename,
+            file_type=file_type,
+            mime_type=mime or ("application/pdf" if is_pdf else "image/png"),
+            status="completed",
+            preview=preview,
+            page_count=len(raw_pages),
+            pages=pages,
+            full_text=full_text,
+            confidence=avg_conf,
+            char_count=total_metrics["char_count"],
+            word_count=total_metrics["word_count"],
+            line_count=total_metrics["line_count"],
+            language=language,
+            processing_ms=processing_ms,
+        )
+        await repository.insert(doc)
+        return doc
+
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("OCR processing failed")
+        doc = OCRDocument(
+            filename=filename,
+            file_type="pdf" if is_pdf else "image",
+            mime_type=mime or "application/octet-stream",
+            status="failed",
+            error=str(exc),
+            page_count=0,
+            processing_ms=int((time.time() - start) * 1000),
+        )
+        await repository.insert(doc)
+        raise HTTPException(status_code=500, detail=f"OCR failed: {exc}")
+
+
+@api_router.get("/documents", response_model=list[OCRDocumentSummary])
+async def list_documents(search: str | None = None):
+    return await repository.list(search=search)
+
+
+@api_router.get("/documents/{doc_id}", response_model=OCRDocument)
+async def get_document(doc_id: str):
+    doc = await repository.get(doc_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return doc
+
+
+@api_router.delete("/documents/{doc_id}")
+async def delete_document(doc_id: str):
+    ok = await repository.delete(doc_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return {"deleted": True, "id": doc_id}
+
+
+@api_router.get("/stats")
+async def get_stats():
+    stats = await repository.stats()
+    stats["recent"] = await repository.recent()
+    stats["activity"] = await repository.daily_activity()
+    return stats
+
+
 app.include_router(api_router)
 
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
