@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getStats } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import RadioBar from "@/components/RadioBar";
+import ShareInstall from "@/components/ShareInstall";
 
 function NavItem({ to, icon: Icon, label, badge, testid }) {
   return (
@@ -48,7 +49,8 @@ export default function Shell({ children }) {
             <NavItem to="/settings" icon={Settings} label="ቅንብር" testid="nav-settings" />
           </nav>
 
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-2">
+            <ShareInstall />
             {user ? (
               <div className="flex items-center gap-2">
                 <span className="hidden sm:flex items-center gap-1.5 text-xs font-mono-data text-muted-foreground">

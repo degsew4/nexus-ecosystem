@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 4 (incremental) verified: PWA installability assets, Share/QR modal, and radio Israel-filter (only Kan Reka). New pytest suite /app/backend/tests/test_iteration4_pwa_radio.py runs 11/11 against the live preview URL. Frontend Playwright smoke is fully green: SW registered (1 registration), radio-bar shows 10 Ethiopian stations + exactly 1 Israeli (Kan Reka), clicking Kan Reka updates [data-testid=now-playing] to '🇮🇱 כאן רק\"ע · Kan Reka', Share modal opens with QR image + copy-link-btn, modal closes via backdrop click, smoke regression OK (4 stat cards, empty-records visible, /settings /trash /login navigation works, submit-auth-btn present).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "ShareInstall (share-modal)", "issue": "Escape key does NOT close the share modal — no window keydown handler is registered. Backdrop click and the X button do close it. Review request explicitly stated the modal should close 'via Escape or backdrop'. Add a useEffect that listens for 'keydown' Escape and calls setOpen(false).", "selector": "[data-testid=\"share-modal\"]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration4_pwa_radio.py",
+    "/app/test_reports/pytest/iter4_results.xml"
+  ],
+  "action_items": [
+    "Optional (LOW): in /app/frontend/src/components/ShareInstall.jsx add a useEffect that binds window 'keydown' to close on Escape when open=true (review request mentioned Escape close)."
+  ],
+  "critical_code_review_comments": [
+    "radio.py correctly returns Ethiopia (live radio-browser) + exactly one Israeli station (Kan Reka, hardcoded HTTPS StreamTheWorld). 1-hour in-memory cache.",
+    "manifest.json is valid (name, 192/512 maskable icons, display=standalone, start_url='.'); sw.js registers correctly and never caches /api/. Verified navigator.serviceWorker.getRegistrations().length === 1 on first load.",
+    "index.html references rel=manifest, apple-touch-icon (icon-180.png), mobile-web-app-capable, theme-color — fully PWA installable on Android Chrome and iOS Safari.",
+    "ShareInstall.jsx: missing Escape keydown handler (see frontend_issues). Also no <Dialog> from shadcn — it's a custom overlay, which is fine, but the focus trap is also absent (minor a11y).",
+    "QR is fetched from external api.qrserver.com — works in headless. Consider falling back to a local <canvas> QR (qrcode.js) if offline-first matters once PWA installs.",
+    "RadioBar correctly destructures stations from /v1/radio/stations; getRadio in lib/api.js handles the {stations: []} envelope. UI now-playing label updates immediately on click even when audio actually fails to play (autoplay/headless), as designed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration4_pwa_radio.py (new — 11 tests, all pass)",
+    "/app/test_reports/pytest/iter4_results.xml (new)"
+  ],
+  "success_rate": {"backend": "100% (11/11 on iter4 suite)", "frontend": "100% (PWA SW + radio Kan Reka + share modal + smoke regression all green)"},
+  "test_credentials": "Not required for iteration-4 features. Admin admin@ayine.app/admin123 still present per /app/memory/test_credentials.md (not exercised here).",
+  "seed_data_creation": "None — no records were created. Only read-only API checks and UI clicks (radio + share modal).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Run regression with: REACT_APP_BACKEND_URL=<preview> pytest /app/backend/tests/test_iteration4_pwa_radio.py /app/backend/tests/test_iteration3_api.py -v. PWA: SW lives at /sw.js and registers on window load (src/index.js). Share modal testids: share-btn, share-modal, qr-image, copy-link-btn, native-share-btn, install-btn. Radio testids: radio-bar, radio-station, now-playing, radio-volume. The Israeli filter is enforced in /app/backend/radio.py by only appending the hardcoded KAN_REKA dict; no other Israeli stations are fetched. If radio-browser returns 0 Ethiopian stations (upstream outage), the API still returns Kan Reka alone (graceful degradation).",
+  "rca of the issue": "No blocking issues. Only finding: Escape keydown handler missing in ShareInstall.jsx (review spec mentioned 'closes via Escape or backdrop'); backdrop close works. 3-line fix: add useEffect with window keydown listener filtering ev.key==='Escape' && open."
+}

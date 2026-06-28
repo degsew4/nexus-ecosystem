@@ -1,7 +1,7 @@
 """Live radio station service using the radio-browser.info public API.
 
-Fetches real Ethiopian + Israeli stations (HTTPS streams only) and caches the
-result in memory to stay light on resources.
+Ethiopian stations (HTTPS only) + the single Israeli Amharic-carrying station
+"Kan Reka" (כאן רק"ע — the Aliyah absorption network). Cached in memory.
 """
 from __future__ import annotations
 
@@ -18,6 +18,20 @@ API_BASES = [
 ]
 HEADERS = {"User-Agent": "AyineLight/1.0"}
 CACHE_TTL = 60 * 60  # 1 hour
+
+# Kan Reka (כאן רק"ע) — Israel's immigrant-absorption network, broadcasts in Amharic.
+# HTTPS MP3 via StreamTheWorld redirect (plays natively in <audio>).
+KAN_REKA = {
+    "id": "kan-reka",
+    "name": 'כאן רק"ע · Kan Reka',
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_REKA.mp3",
+    "favicon": "",
+    "codec": "MP3",
+    "bitrate": 128,
+    "tags": ["amharic", "aliyah", "news"],
+    "country": "Israel",
+    "flag": "🇮🇱",
+}
 
 _cache: Dict[str, object] = {"ts": 0, "data": None}
 
@@ -66,9 +80,11 @@ def _curate(stations: List[dict], country_label: str, flag: str, max_n: int) -> 
 
 
 def _build() -> List[dict]:
-    et = _curate(_fetch_country("Ethiopia"), "Ethiopia", "🇪🇹", 8)
-    il = _curate(_fetch_country("Israel"), "Israel", "🇮🇱", 6)
-    return et + il
+    try:
+        et = _curate(_fetch_country("Ethiopia"), "Ethiopia", "🇪🇹", 10)
+    except Exception:  # noqa: BLE001
+        et = []
+    return et + [KAN_REKA]
 
 
 async def get_stations() -> List[dict]:
