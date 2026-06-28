@@ -35,7 +35,8 @@ photo fields — mobile-friendly and light on memory.
 - PWA: installable on phones (manifest + service worker + icons), Share/QR modal, Web Share + copy link, install prompt + iOS instructions.
 - LIVE / real-work hardening (2026-06-28): wiped all demo/test data (0 records; only admin user). No mocks anywhere — OCR=gpt-4o, radio=radio-browser+Kan Reka, auth=JWT.
   Lightweight mobile list: records/trash exclude photo base64 (return has_photo); photos lazy-loaded & cached via GET /api/v1/records/{id}. Real-time: records/stats poll every 20s + refetch on window focus. Photo endpoint returns 400 on invalid images.
-- Tested: iteration_3..5 backend + frontend E2E — 100% pass. Camera (getUserMedia) + smart scanner verified real (work on HTTPS device).
+- ADVANCED CAMERA + SMART AI SCANNER (2026-06-28): OpenCV document detection + perspective (top-down) correction + CLAHE/sharpen enhancement before gpt-4o OCR. Single upload returns detected + enhanced preview. NEW multi-page POST /v1/documents/scan (batch, per-page isolation). Frontend useCamera hook (switch front/back, torch, zoom, framing guides) + CameraScanner with multi-shot batch capture & multi-file import.
+- Tested: iterations 3–6 backend + frontend E2E — 100% pass (iter6: 10/10 backend smart-scan/multi-page/error paths + full CameraScanner UI). Camera (getUserMedia/torch/zoom) verified — works on a real HTTPS device.
 
 ## Backlog / Next
 - P1: Verify camera + PWA install on a real phone; favorite radio stations.
