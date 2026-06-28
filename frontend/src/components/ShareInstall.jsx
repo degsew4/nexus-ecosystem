@@ -24,6 +24,13 @@ export default function ShareInstall() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   const copy = async () => {
     await navigator.clipboard.writeText(url);
     setCopied(true);

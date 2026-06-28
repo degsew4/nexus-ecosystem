@@ -28,17 +28,17 @@ photo fields — mobile-friendly and light on memory.
 - OCR: POST /v1/documents/upload -> {raw_text, count, records[], preview}; extracts full_name, phone, returned, quantity, claim
 
 ## Implemented (2026-06-28)
-- Live radio bar (real ET + IL stations, HTML5 audio, volume, now-playing equalizer).
+- Live radio bar (Ethiopian stations + only כאן רק"ע / Kan Reka for Israel — Amharic Aliyah network, HTTPS MP3).
 - Sci-fi neon UI + Settings (theme/font/size). Optional JWT login + per-user private ledgers.
 - Recycle bin (soft-delete → restore/purge/empty; soft-deleted rows are read-only).
 - Records: search, phone (auto-extracted) + photo upload per row, inline editing.
-- Tested: iteration_3 suite 12/12 backend + full frontend E2E — 100% pass. Soft-delete read-only fix verified (PATCH/photo on trashed → 404).
+- PWA: installable on phones (manifest + service worker + icons), Share/QR modal (QR via api.qrserver.com), Web Share API + copy link, install prompt (Android/desktop) + iOS instructions, Escape/backdrop close.
+- Tested: iteration_3 (12/12) + iteration_4 (11/11) backend + full frontend E2E — 100% pass.
 
 ## Backlog / Next
-- P1: Verify camera on a real phone (headless has none); favorite radio stations.
+- P1: Verify camera + PWA install on a real phone; favorite radio stations.
 - P1: CSV/Excel export; bulk "mark all returned".
-- P2: Brute-force lockout keys on proxy IP (use email/X-Forwarded-For); silence expected 401 on /auth/me bootstrap.
-- P2: Forgot/reset password flow.
+- P2: Local-canvas QR fallback for offline; brute-force lockout per real client IP; forgot/reset password.
 
 ## Notes
 - Regression suite: /app/backend/tests/test_iteration3_api.py
