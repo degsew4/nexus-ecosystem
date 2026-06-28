@@ -1,0 +1,126 @@
+{
+  "theme": "LIGHT",
+  "archetype": "4 (Swiss & High-Contrast)",
+  "rationale": "OCR applications are productivity tools requiring extreme precision, data clarity, and trust. The Swiss High-Contrast archetype ensures text legibility and a clinical, professional aesthetic, stripping away decorative clutter to focus purely on the document and data.",
+  "typography": {
+    "fonts": {
+      "heading": "'Cabinet Grotesk', sans-serif",
+      "body": "'IBM Plex Sans', sans-serif",
+      "mono": "'IBM Plex Mono', monospace"
+    },
+    "scale": {
+      "h1": "text-4xl sm:text-5xl font-black tracking-tighter",
+      "h2": "text-2xl sm:text-3xl font-bold tracking-tight",
+      "h3": "text-xl sm:text-2xl font-semibold tracking-tight",
+      "h4": "text-lg sm:text-xl font-medium",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm tracking-wide",
+      "overline": "text-xs uppercase tracking-[0.2em] font-bold"
+    },
+    "rules": [
+      "Do not use generic fonts like Inter or Roboto for headings.",
+      "Use radical weight contrast: extremely bold headings (font-black) with regular body text.",
+      "Numbers, IDs, confidence scores, and raw extracted text MUST use IBM Plex Mono."
+    ]
+  },
+  "colors": {
+    "mode": "light",
+    "palette": {
+      "background": "0 0% 100%",
+      "foreground": "0 0% 2%",
+      "primary": "223 100% 33%",
+      "primary_foreground": "0 0% 100%",
+      "secondary": "0 0% 96%",
+      "secondary_foreground": "0 0% 2%",
+      "muted": "0 0% 96%",
+      "muted_foreground": "0 0% 40%",
+      "accent": "0 0% 96%",
+      "accent_foreground": "0 0% 2%",
+      "destructive": "3 100% 59%",
+      "destructive_foreground": "0 0% 100%",
+      "border": "0 0% 88%",
+      "input": "0 0% 88%",
+      "ring": "223 100% 33%"
+    },
+    "rules": [
+      "No full-screen gradients.",
+      "Color is function only. Keep 95% of the UI monochrome (white/grey/black).",
+      "Use primary color (International Klein Blue, HSL 223 100% 33%) strictly for active states, primary buttons, and key focus highlights."
+    ]
+  },
+  "layout_and_spacing": {
+    "philosophy": "Grid Borders & The Technical Look",
+    "spacing_scale": "Use generous padding for layout containers (p-8 or p-12) but dense spacing (gap-4) for data widgets.",
+    "dashboard_grid": {
+      "container": "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4",
+      "summary_widget": "col-span-1",
+      "chart_widget": "col-span-2 row-span-2",
+      "list_widget": "col-span-2 row-span-2"
+    },
+    "surfaces": {
+      "cards": "Flat solid background, 1px subtle border (border-border), NO shadows by default.",
+      "radius": "Max 4px (rounded-sm) or 0px (rounded-none). Sharp edges preferred.",
+      "headers": "Solid background with a hard 1px bottom border."
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-primary text-primary-foreground rounded-none hover:bg-primary/90 font-medium",
+      "secondary": "bg-transparent border border-border text-foreground rounded-none hover:bg-secondary",
+      "hover_states": "All buttons must have explicit hover text colors and background changes."
+    },
+    "upload_zone": {
+      "default": "border-2 border-dashed border-border bg-background p-12 flex flex-col items-center justify-center transition-colors cursor-pointer",
+      "active_hover": "border-primary bg-primary/5",
+      "text": "Use heading font for 'Drag & Drop', body font for instructions."
+    },
+    "data_tables": {
+      "style": "border-collapse border border-border. Dense padding (p-2 or p-3).",
+      "headers": "uppercase overline style, text-muted-foreground bg-secondary/50",
+      "rows": "border-b border-border hover:bg-secondary/30 transition-colors"
+    },
+    "document_detail_view": {
+      "layout": "Use Shadcn Resizable for a split pane view.",
+      "left_pane": "Original Image with pan/zoom controls. Darker background (bg-secondary) to make the document pop.",
+      "right_pane": "Extracted text. White background, monospace font for raw text. Include confidence score badges."
+    },
+    "dashboard_widgets": {
+      "stat_card": "Bordered rectangular card (p-6). Top left label (overline text), bottom left massive number (h2 font-black). No icons needed, use pure typography.",
+      "charts": "Line charts for activity, monochromatic (primary color line, light primary fill, no grid lines for minimal look)."
+    },
+    "badges": {
+      "success": "bg-[#00A36C]/10 text-[#00A36C] border border-[#00A36C]/20 rounded-none px-2 py-0.5 text-xs font-mono",
+      "error": "bg-destructive/10 text-destructive border border-destructive/20 rounded-none px-2 py-0.5 text-xs font-mono",
+      "neutral": "bg-secondary text-secondary-foreground border border-border rounded-none px-2 py-0.5 text-xs font-mono"
+    }
+  },
+  "motion_and_interaction": {
+    "philosophy": "Minimalist, snap-fast, no bouncy easing.",
+    "transitions": "transition-all duration-150 ease-in-out",
+    "hover_effects": "Slight lift (-translate-y-[1px]) and hard drop shadow (shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]) on interactive cards, or border color change.",
+    "accessibility": "Respect prefers-reduced-motion. Ensure focus rings are highly visible (ring-2 ring-primary ring-offset-2)."
+  },
+  "icons_and_media": {
+    "library": "@phosphor-icons/react",
+    "style": "Regular weight for standard icons, Bold for active/selected states.",
+    "image_urls": [
+      {
+        "category": "empty_state_background",
+        "url": "https://images.unsplash.com/photo-1532456745301-b2c645d8b80d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwyfHxhYnN0cmFjdCUyMGdlb21ldHJpYyUyMGFyY2hpdGVjdHVyZSUyMHdoaXRlfGVufDB8fHx8MTc4MjY1MzE0Mnww&ixlib=rb-4.1.0&q=85",
+        "description": "Abstract white geometric architecture to use subtly in empty states or auth backgrounds with low opacity."
+      }
+    ]
+  },
+  "testing": {
+    "attributes": "All interactive and key informational elements MUST include a `data-testid` attribute (e.g., data-testid='upload-dropzone', data-testid='ocr-submit-button')."
+  },
+  "instructions_to_main_agent": [
+    "Install `@phosphor-icons/react` for UI icons.",
+    "Import fonts in `index.css` or `index.html`: `@import url('https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800,500,700,400,900&display=swap');`, `@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');`, `@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap');`.",
+    "Update `index.css` with the provided HSL variables for the light theme to replace Shadcn default variables.",
+    "Customize Shadcn components to enforce the sharp, Swiss Brutalist look. Update `--radius: 0rem;` in globals/index.css.",
+    "Ensure the document view uses `Resizable` from Shadcn to allow users to adjust the split pane between the original file and the OCR text.",
+    "Data tables must be dense and use 'IBM Plex Mono' for any IDs, dates, and confidence scores.",
+    "Strictly enforce the 'data-testid' rule on all actionable elements and dynamic text."
+  ]
+}
