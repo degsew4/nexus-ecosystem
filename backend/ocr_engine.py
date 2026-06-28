@@ -11,8 +11,8 @@ from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 
 from preprocessing import to_base64
 
-MODEL_PROVIDER = "openai"
-MODEL_NAME = "gpt-4o"
+MODEL_PROVIDER = "gemini"
+MODEL_NAME = "gemini-3.1-pro-preview"
 
 SYSTEM_PROMPT = (
     "You are a high-fidelity OCR and handwriting-transcription engine specialised in "
