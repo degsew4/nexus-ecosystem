@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import {
-  Camera, CameraOff, Aperture, SwitchCamera, Zap, ZapOff, Plus, Send, X, Loader2, ScanLine, CheckCircle2,
+  Camera, Aperture, SwitchCamera, Zap, ZapOff, Plus, Send, X, Loader2, ScanLine, CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCamera } from "@/hooks/useCamera";
@@ -22,6 +22,12 @@ export default function CameraScanner({ onComplete }) {
 
   const addShot = (url) => setShots((s) => [...s, { id: crypto.randomUUID(), url }]);
   const removeShot = (id) => setShots((s) => s.filter((x) => x.id !== id));
+
+  useEffect(() => {
+    if (cam.error) {
+      toast.error("המצלמה לא נפתחה — אשרו הרשאת מצלמה ב­דפדפן, ודאו חיבור מאובטח (HTTPS), או השתמשו ב‑\u00ABምስሎች ጨምር\u00BB", { duration: 6000 });
+    }
+  }, [cam.error]);
 
   const onCapture = () => {
     const url = cam.capture();
@@ -93,10 +99,6 @@ export default function CameraScanner({ onComplete }) {
                   {cam.torchOn ? <Zap className="h-4 w-4" /> : <ZapOff className="h-4 w-4" />}
                 </button>
               )}
-              <button data-testid="stop-camera-btn" onClick={cam.stop}
-                className={cn(ctrlBtn, "border-border hover:border-destructive hover:text-destructive")}>
-                <CameraOff className="h-4 w-4" />
-              </button>
             </>
           )}
           <button onClick={() => fileRef.current?.click()} className={cn(ctrlBtn, "border-border hover:border-primary")}>
@@ -125,7 +127,9 @@ export default function CameraScanner({ onComplete }) {
               </div>
             )}
           </div>
-          <div className="relative bg-black aspect-video flex items-center justify-center overflow-hidden border border-border">
+          <div onClick={() => cam.active && onCapture()}
+            className={cn("relative bg-black aspect-video flex items-center justify-center overflow-hidden border border-border",
+              cam.active && "cursor-pointer")}>
             <video ref={cam.videoRef} autoPlay playsInline muted className="w-full h-full object-contain" />
             {/* framing guides */}
             {cam.active && (
@@ -135,12 +139,20 @@ export default function CameraScanner({ onComplete }) {
                 <span className="absolute top-4 right-4 w-6 h-6 border-t-2 border-r-2 border-primary" />
                 <span className="absolute bottom-4 left-4 w-6 h-6 border-b-2 border-l-2 border-primary" />
                 <span className="absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-primary" />
+                <span className="absolute bottom-3 left-1/2 -translate-x-1/2 text-[0.65rem] font-mono-data text-primary/90 bg-black/40 px-2 py-0.5 rounded-sm">
+                  ፎቶ ለማንሳት ይንኩ · הקש לצילום
+                </span>
               </div>
             )}
             {!cam.active && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-white/40">
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-white/50 px-4 text-center">
                 <Camera className="h-10 w-10 mb-2" strokeWidth={1.3} />
-                <span className="text-sm">{cam.error ? "ካሜራ መክፈት አልተቻለም" : "ካሜራ ጠፍቷል"}</span>
+                <span className="text-sm">{cam.error ? "המצלמה לא נפתחה" : "ካሜራ ጠፍቷል · המצלמה כבויה"}</span>
+                {cam.error && (
+                  <span className="text-[0.7rem] text-white/40 mt-1 max-w-[260px]">
+                    אשרו הרשאת מצלמה / נדרש HTTPS · או «ምስሎች ጨምር» להעלאה
+                  </span>
+                )}
               </div>
             )}
             {busy && <div className="scanline" style={{ top: 0 }} />}
@@ -183,15 +195,17 @@ export default function CameraScanner({ onComplete }) {
               </span>
             )}
           </div>
-          <div className="border border-border bg-black/30 min-h-[150px] flex items-center justify-center p-2 mb-3">
-            {lastPreview ? <img src={lastPreview} alt="scan" className="max-h-[220px] max-w-full object-contain" data-testid="scan-preview" />
+          <div className="border border-border bg-black/30 min-h-[220px] flex items-center justify-center p-2 mb-3">
+            {lastPreview ? <img src={lastPreview} alt="scan" className="max-h-[360px] max-w-full object-contain" data-testid="scan-preview" />
               : <span className="text-muted-foreground text-sm">የተስተካከለው ስካን እዚህ ይታያል</span>}
           </div>
           <div className="overline text-muted-foreground mb-1 flex justify-between">
-            <span>OCR ውጤት</span>
+            <span>OCR ውጤት · דיגיטלי</span>
             <span className="text-[0.6rem] normal-case tracking-normal text-primary font-mono-data" data-testid="scan-status">{status}</span>
           </div>
-          <pre data-testid="ocr-result" className="font-mono-data text-xs whitespace-pre-wrap border border-border p-2 min-h-[50px] max-h-[130px] overflow-auto bg-black/20">
+          <pre dir="ltr" data-testid="ocr-result"
+            style={{ fontFamily: "'Noto Sans Ethiopic', 'IBM Plex Mono', monospace" }}
+            className="text-sm leading-relaxed text-left whitespace-pre-wrap border border-border p-3 min-h-[120px] max-h-[320px] overflow-auto bg-black/20">
 {result?.raw_text || "ጥሬ ጽሑፍ እዚህ ይታያል"}
           </pre>
         </div>

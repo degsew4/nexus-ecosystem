@@ -165,10 +165,10 @@ export default function NameTracker() {
             <thead>
               <tr className="bg-secondary/40 border-b border-border">
                 <th className="px-2 py-3"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ፎቶ</span></th>
-                <th className="px-2 py-3 text-right"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ሙሉ ስም / ስልክ</span></th>
+                <th className="px-2 py-3 text-left"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ሙሉ ስም / ስልክ</span></th>
                 <th className="px-2 py-3"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-[hsl(var(--success))]">ተመልሷል</span></th>
                 <th className="px-2 py-3"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-destructive">አልተመለሰም</span></th>
-                <th className="px-2 py-3 text-right"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ይገባኛል</span></th>
+                <th className="px-2 py-3 text-left"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ይገባኛል</span></th>
                 <th className="px-2 py-3"><span className="inline-block text-[0.6rem] font-bold tracking-wide whitespace-nowrap border-b-2 border-current pb-1 text-muted-foreground">ብዛት</span></th>
                 <th className="px-2 py-3"></th>
               </tr>
@@ -184,10 +184,11 @@ export default function NameTracker() {
                     <PhotoThumb rec={rec} onClick={() => triggerPhoto(rec.id)} />
                   </td>
                   <td className="px-3 py-2 min-w-[180px]">
-                    <input defaultValue={rec.full_name}
+                    <input defaultValue={rec.full_name} dir="ltr"
                       onBlur={(e) => { if (e.target.value !== rec.full_name) patchMut.mutate({ id: rec.id, patch: { full_name: e.target.value } }); }}
                       placeholder="ሙሉ ስም"
-                      className="w-full bg-transparent border border-transparent hover:border-border focus:border-primary focus:outline-none px-2 py-1 text-right" data-testid="name-input" />
+                      style={{ fontFamily: "'Noto Sans Ethiopic', var(--app-font), sans-serif" }}
+                      className="w-full bg-transparent border border-transparent hover:border-border focus:border-primary focus:outline-none px-2 py-1 text-left" data-testid="name-input" />
                     <div className="flex items-center gap-1 mt-1">
                       <Phone className="h-3 w-3 text-muted-foreground shrink-0" />
                       <input defaultValue={rec.phone}
@@ -211,9 +212,10 @@ export default function NameTracker() {
                     </button>
                   </td>
                   <td className="px-3 py-2">
-                    <input defaultValue={rec.claim}
+                    <input defaultValue={rec.claim} dir="ltr"
                       onBlur={(e) => { if (e.target.value !== rec.claim) patchMut.mutate({ id: rec.id, patch: { claim: e.target.value } }); }}
-                      className="w-full bg-transparent border border-transparent hover:border-border focus:border-primary focus:outline-none px-2 py-1 text-right font-mono-data" data-testid="claim-input" />
+                      style={{ fontFamily: "'Noto Sans Ethiopic', var(--app-font), sans-serif" }}
+                      className="w-full bg-transparent border border-transparent hover:border-border focus:border-primary focus:outline-none px-2 py-1 text-left" data-testid="claim-input" />
                   </td>
                   <td className="px-3 py-2 text-center">
                     <input type="number" min="0" defaultValue={rec.quantity}

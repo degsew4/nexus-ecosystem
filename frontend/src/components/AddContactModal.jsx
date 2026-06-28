@@ -91,7 +91,9 @@ export default function AddContactModal({ open, onClose, onSaved }) {
 
           <div>
             <label className="overline text-muted-foreground">ሙሉ ስም *</label>
-            <input value={form.full_name} onChange={(e) => set("full_name", e.target.value)} className={cn(field, "text-right")} data-testid="contact-name-input" placeholder="ሙሉ ስም" autoFocus />
+            <input value={form.full_name} onChange={(e) => set("full_name", e.target.value)} dir="ltr"
+              style={{ fontFamily: "'Noto Sans Ethiopic', var(--app-font), sans-serif" }}
+              className={cn(field, "text-left")} data-testid="contact-name-input" placeholder="ሙሉ ስም" autoFocus />
           </div>
 
           <div>
@@ -121,7 +123,9 @@ export default function AddContactModal({ open, onClose, onSaved }) {
 
           <div>
             <label className="overline text-muted-foreground">ይገባኛል</label>
-            <input value={form.claim} onChange={(e) => set("claim", e.target.value)} className={cn(field, "text-right font-mono-data")} data-testid="contact-claim-input" placeholder="ይገባኛል" />
+            <input value={form.claim} onChange={(e) => set("claim", e.target.value)} dir="ltr"
+              style={{ fontFamily: "'Noto Sans Ethiopic', var(--app-font), sans-serif" }}
+              className={cn(field, "text-left")} data-testid="contact-claim-input" placeholder="ይገባኛል" />
           </div>
 
           <button onClick={save} disabled={busy} data-testid="save-contact-btn"
