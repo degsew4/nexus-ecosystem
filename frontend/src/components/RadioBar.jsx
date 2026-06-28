@@ -48,7 +48,8 @@ export default function RadioBar() {
     try {
       await audio.play();
       setPlaying(true);
-    } catch {
+    } catch (err) {
+      console.error("radio play failed", err);
       setError(true);
       setPlaying(false);
     } finally {

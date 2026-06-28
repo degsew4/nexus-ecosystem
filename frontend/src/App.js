@@ -9,6 +9,17 @@ import Login from "@/pages/Login";
 import Settings from "@/pages/Settings";
 import Trash from "@/pages/Trash";
 
+const TOAST_OPTIONS = {
+  style: {
+    borderRadius: 0,
+    border: "1px solid hsl(var(--border))",
+    background: "hsl(var(--card))",
+    color: "hsl(var(--foreground))",
+    fontFamily: "'Share Tech Mono', 'Noto Sans Ethiopic', monospace",
+    fontSize: "13px",
+  },
+};
+
 function App() {
   return (
     <SettingsProvider>
@@ -20,19 +31,7 @@ function App() {
             <Route path="/settings" element={<Shell><Settings /></Shell>} />
             <Route path="/trash" element={<Shell><Trash /></Shell>} />
           </Routes>
-          <Toaster
-            position="bottom-right"
-            toastOptions={{
-              style: {
-                borderRadius: 0,
-                border: "1px solid hsl(var(--border))",
-                background: "hsl(var(--card))",
-                color: "hsl(var(--foreground))",
-                fontFamily: "'Share Tech Mono', 'Noto Sans Ethiopic', monospace",
-                fontSize: "13px",
-              },
-            }}
-          />
+          <Toaster position="bottom-right" toastOptions={TOAST_OPTIONS} />
         </BrowserRouter>
       </AuthProvider>
     </SettingsProvider>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useMemo } from "react";
 
 export const THEMES = [
   { id: "neon", label: "Neon", he: "ניאון", swatch: "#22d3ee" },
@@ -45,11 +45,13 @@ export function SettingsProvider({ children }) {
     localStorage.setItem("ayine.size", size);
   }, [size]);
 
+  const value = useMemo(
+    () => ({ theme, font, size, setTheme: setThemeState, setFont: setFontState, setSize: setSizeState }),
+    [theme, font, size]
+  );
+
   return (
-    <SettingsContext.Provider value={{
-      theme, font, size,
-      setTheme: setThemeState, setFont: setFontState, setSize: setSizeState,
-    }}>
+    <SettingsContext.Provider value={value}>
       {children}
     </SettingsContext.Provider>
   );

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
 import { authMe, authLogin, authRegister, authLogout } from "@/lib/api";
 
 const AuthContext = createContext(null);
@@ -18,24 +18,27 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     const u = await authLogin(email, password);
     setUser(u);
     return u;
-  };
-  const register = async (email, password, name) => {
+  }, []);
+
+  const register = useCallback(async (email, password, name) => {
     const u = await authRegister(email, password, name);
     setUser(u);
     return u;
-  };
-  const logout = async () => {
+  }, []);
+
+  const logout = useCallback(async () => {
     await authLogout();
     setUser(null);
-  };
+  }, []);
 
-  return (
-    <AuthContext.Provider value={{ user, login, register, logout, refresh }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({ user, login, register, logout, refresh }),
+    [user, login, register, logout, refresh]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

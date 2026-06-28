@@ -15,8 +15,8 @@ BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get(
     "REACT_APP_BACKEND_URL"
 ) else "https://text-extraction-hub.preview.emergentagent.com"
 API = f"{BASE_URL}/api"
-ADMIN_EMAIL = "admin@ayine.app"
-ADMIN_PASSWORD = "admin123"
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@ayine.app")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
 
 
 # ---------------- fixtures ----------------

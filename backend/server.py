@@ -61,6 +61,7 @@ async def upload_document(
     if not (mime.startswith("image/") or filename.endswith(IMAGE_EXTS)):
         raise HTTPException(status_code=415, detail="Only image files are supported")
 
+    result = {}
     try:
         processed = preprocess_image(content)
         result = await extract_records(processed)

@@ -15,6 +15,8 @@ from PIL import Image, ImageDraw
 
 BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
 API = f"{BASE_URL}/api"
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@ayine.app")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
 
 
 def _png_bytes(text="Test User\n+251911223344", w=600, h=200, color="black"):
@@ -157,18 +159,18 @@ class TestOcrUpload:
 class TestAuthRegression:
     def test_admin_login_works(self):
         s = requests.Session()
-        r = s.post(f"{API}/auth/login", json={"email": "admin@ayine.app", "password": "admin123"}, timeout=15)
+        r = s.post(f"{API}/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, timeout=15)
         assert r.status_code == 200, r.text
         data = r.json()
-        assert "user" in data and data["user"]["email"] == "admin@ayine.app"
+        assert "user" in data and data["user"]["email"] == ADMIN_EMAIL
         # /auth/me works after login (cookie-based)
         me = s.get(f"{API}/auth/me", timeout=15)
         assert me.status_code == 200
-        assert me.json()["user"]["email"] == "admin@ayine.app"
+        assert me.json()["user"]["email"] == ADMIN_EMAIL
 
     def test_admin_list_scoped_separately_from_anon(self):
         s = requests.Session()
-        s.post(f"{API}/auth/login", json={"email": "admin@ayine.app", "password": "admin123"}, timeout=15)
+        s.post(f"{API}/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, timeout=15)
         r = s.get(f"{API}/v1/records", timeout=15)
         assert r.status_code == 200
         admin_list = r.json()

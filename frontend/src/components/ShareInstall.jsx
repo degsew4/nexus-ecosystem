@@ -40,7 +40,12 @@ export default function ShareInstall() {
 
   const share = async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: "የአይኔ ብርሃን · Ayine", text: "Ayine OCR", url }); } catch {}
+      try {
+        await navigator.share({ title: "የአይኔ ብርሃን · Ayine", text: "Ayine OCR", url });
+      } catch (err) {
+        // user-cancelled share throws AbortError — ignore that, log anything else
+        if (err?.name !== "AbortError") console.error("share failed", err);
+      }
     } else {
       copy();
     }
