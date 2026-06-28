@@ -7,34 +7,50 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
 
 import os  # noqa: E402
-from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException  # noqa: E402
+from typing import Optional  # noqa: E402
+from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, Depends  # noqa: E402
 from starlette.middleware.cors import CORSMiddleware  # noqa: E402
 
 from ocr_engine import extract_records  # noqa: E402
 from preprocessing import preprocess_image, make_thumbnail  # noqa: E402
 from storage import repository, NameRecord, RecordUpdate  # noqa: E402
+from auth import auth_router, seed_admin, get_optional_user  # noqa: E402
+from radio import get_stations  # noqa: E402
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
-logger = logging.getLogger("ocr")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logger = logging.getLogger("ayine")
 
-app = FastAPI(title="Eye-Light OCR API")
+app = FastAPI(title="Ayine-Light OCR API")
 api_router = APIRouter(prefix="/api")
 
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
 
+def owner_of(user: Optional[dict]) -> Optional[str]:
+    return user["id"] if user else None
+
+
 @api_router.get("/")
 async def root():
-    return {"message": "Eye-Light name-ledger OCR API", "status": "ok"}
+    return {"message": "Ayine-Light name-ledger OCR API", "status": "ok"}
 
 
+# ---------------- Radio ----------------
+@api_router.get("/v1/radio/stations")
+async def radio_stations():
+    try:
+        return {"stations": await get_stations()}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("radio fetch failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Radio service unavailable")
+
+
+# ---------------- OCR upload ----------------
 @api_router.post("/v1/documents/upload")
 async def upload_document(
     file: UploadFile = File(...),
     source_type: str = Form("camera"),
+    user: Optional[dict] = Depends(get_optional_user),
 ):
     content = await file.read()
     if not content:
@@ -53,9 +69,8 @@ async def upload_document(
         raise HTTPException(status_code=500, detail=f"OCR failed: {exc}")
 
     preview = make_thumbnail(content)
-    records = [
-        NameRecord(source=source_type, **r) for r in result.get("records", [])
-    ]
+    owner = owner_of(user)
+    records = [NameRecord(source=source_type, owner=owner, **r) for r in result.get("records", [])]
     await repository.insert_many(records)
 
     return {
@@ -66,43 +81,92 @@ async def upload_document(
     }
 
 
+# ---------------- Records ----------------
 @api_router.get("/v1/records")
-async def list_records(search: str | None = None):
-    return await repository.list(search=search)
+async def list_records(search: str | None = None, user: Optional[dict] = Depends(get_optional_user)):
+    return await repository.list(owner_of(user), search=search)
 
 
 @api_router.post("/v1/records", response_model=NameRecord)
-async def create_record(record: NameRecord):
+async def create_record(record: NameRecord, user: Optional[dict] = Depends(get_optional_user)):
+    record.owner = owner_of(user)
     return await repository.insert(record)
 
 
 @api_router.patch("/v1/records/{record_id}")
-async def update_record(record_id: str, update: RecordUpdate):
-    doc = await repository.update(record_id, update)
+async def update_record(record_id: str, update: RecordUpdate, user: Optional[dict] = Depends(get_optional_user)):
+    doc = await repository.update(record_id, owner_of(user), update)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Record not found")
+    return doc
+
+
+@api_router.post("/v1/records/{record_id}/photo")
+async def set_record_photo(record_id: str, file: UploadFile = File(...), user: Optional[dict] = Depends(get_optional_user)):
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty file")
+    thumb = make_thumbnail(content, max_side=420)
+    doc = await repository.set_photo(record_id, owner_of(user), thumb)
     if not doc:
         raise HTTPException(status_code=404, detail="Record not found")
     return doc
 
 
 @api_router.delete("/v1/records/{record_id}")
-async def delete_record(record_id: str):
-    ok = await repository.delete(record_id)
+async def delete_record(record_id: str, user: Optional[dict] = Depends(get_optional_user)):
+    ok = await repository.soft_delete(record_id, owner_of(user))
     if not ok:
         raise HTTPException(status_code=404, detail="Record not found")
     return {"deleted": True, "id": record_id}
 
 
+# ---------------- Trash / recycle bin ----------------
+@api_router.get("/v1/trash")
+async def list_trash(user: Optional[dict] = Depends(get_optional_user)):
+    return await repository.list_trash(owner_of(user))
+
+
+@api_router.post("/v1/trash/{record_id}/restore")
+async def restore_record(record_id: str, user: Optional[dict] = Depends(get_optional_user)):
+    ok = await repository.restore(record_id, owner_of(user))
+    if not ok:
+        raise HTTPException(status_code=404, detail="Record not found in trash")
+    return {"restored": True, "id": record_id}
+
+
+@api_router.delete("/v1/trash/{record_id}")
+async def purge_record(record_id: str, user: Optional[dict] = Depends(get_optional_user)):
+    ok = await repository.purge(record_id, owner_of(user))
+    if not ok:
+        raise HTTPException(status_code=404, detail="Record not found in trash")
+    return {"purged": True, "id": record_id}
+
+
+@api_router.delete("/v1/trash")
+async def empty_trash(user: Optional[dict] = Depends(get_optional_user)):
+    n = await repository.empty_trash(owner_of(user))
+    return {"emptied": n}
+
+
+# ---------------- Stats ----------------
 @api_router.get("/v1/stats")
-async def get_stats():
-    return await repository.stats()
+async def get_stats(user: Optional[dict] = Depends(get_optional_user)):
+    return await repository.stats(owner_of(user))
 
 
 app.include_router(api_router)
+app.include_router(auth_router)
 
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=[os.environ.get("FRONTEND_URL", "http://localhost:3000")],
     allow_credentials=True,
-    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def _startup():
+    await seed_admin()

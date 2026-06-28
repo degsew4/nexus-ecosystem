@@ -2,37 +2,50 @@ import axios from "axios";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
-export const client = axios.create({ baseURL: API });
+export const http = axios.create({ baseURL: API, withCredentials: true });
 
-export async function runOCR(file, onProgress) {
+// ---- auth ----
+export const authMe = () => http.get("/auth/me").then((r) => r.data.user);
+export const authLogin = (email, password) =>
+  http.post("/auth/login", { email, password }).then((r) => r.data.user);
+export const authRegister = (email, password, name) =>
+  http.post("/auth/register", { email, password, name }).then((r) => r.data.user);
+export const authLogout = () => http.post("/auth/logout").then((r) => r.data);
+
+// ---- records ----
+export const getRecords = (search) =>
+  http.get("/v1/records", { params: search ? { search } : {} }).then((r) => r.data);
+export const createRecord = (body) => http.post("/v1/records", body).then((r) => r.data);
+export const updateRecord = (id, patch) => http.patch(`/v1/records/${id}`, patch).then((r) => r.data);
+export const deleteRecord = (id) => http.delete(`/v1/records/${id}`).then((r) => r.data);
+export const getStats = () => http.get("/v1/stats").then((r) => r.data);
+
+export const uploadDocument = (file, onProgress) => {
+  const form = new FormData();
+  form.append("file", file, "capture.jpg");
+  form.append("source_type", "camera");
+  return http
+    .post("/v1/documents/upload", form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 180000,
+      onUploadProgress: (e) => onProgress && e.total && onProgress(Math.round((e.loaded / e.total) * 100)),
+    })
+    .then((r) => r.data);
+};
+
+export const setRecordPhoto = (id, file) => {
   const form = new FormData();
   form.append("file", file);
-  const { data } = await client.post("/ocr", form, {
+  return http.post(`/v1/records/${id}/photo`, form, {
     headers: { "Content-Type": "multipart/form-data" },
-    onUploadProgress: (e) => {
-      if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100));
-    },
-    timeout: 180000,
-  });
-  return data;
-}
+  }).then((r) => r.data);
+};
 
-export async function getDocuments(search) {
-  const { data } = await client.get("/documents", { params: search ? { search } : {} });
-  return data;
-}
+// ---- trash ----
+export const getTrash = () => http.get("/v1/trash").then((r) => r.data);
+export const restoreRecord = (id) => http.post(`/v1/trash/${id}/restore`).then((r) => r.data);
+export const purgeRecord = (id) => http.delete(`/v1/trash/${id}`).then((r) => r.data);
+export const emptyTrash = () => http.delete("/v1/trash").then((r) => r.data);
 
-export async function getDocument(id) {
-  const { data } = await client.get(`/documents/${id}`);
-  return data;
-}
-
-export async function deleteDocument(id) {
-  const { data } = await client.delete(`/documents/${id}`);
-  return data;
-}
-
-export async function getStats() {
-  const { data } = await client.get("/stats");
-  return data;
-}
+// ---- radio ----
+export const getRadio = () => http.get("/v1/radio/stations").then((r) => r.data.stations);

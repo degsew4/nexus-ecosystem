@@ -28,6 +28,7 @@ USER_PROMPT = (
     '  "raw_text": "<the full raw extracted text, preserving line breaks>",\n'
     '  "records": [\n'
     '    {"full_name": "<the person\'s name exactly as written>", '
+    '"phone": "<phone number for that row if present, else empty string>", '
     '"returned": <true if the row is marked as returned/ተመልሷል or has a tick, else false>, '
     '"quantity": <integer count for that row, default 1 if none>, '
     '"claim": "<text under the ይገባኛል / claim column, else empty string>"}\n'
@@ -35,6 +36,7 @@ USER_PROMPT = (
     "}\n"
     "Rules:\n"
     "- full_name is required for every record; skip header rows and column titles.\n"
+    "- phone: capture any digits that look like a phone number, keep them as written.\n"
     "- Keep Amharic characters unchanged.\n"
     "- If you cannot find any names, return an empty records array.\n"
     "- Return nothing outside the JSON object."
@@ -45,13 +47,14 @@ def _coerce_record(item: dict) -> dict:
     name = str(item.get("full_name", "")).strip()
     returned = bool(item.get("returned", False))
     claim = str(item.get("claim", "") or "").strip()
+    phone = str(item.get("phone", "") or "").strip()
     try:
         qty = int(item.get("quantity", 1))
     except (ValueError, TypeError):
         qty = 1
     if qty < 0:
         qty = 1
-    return {"full_name": name, "returned": returned, "claim": claim, "quantity": qty}
+    return {"full_name": name, "phone": phone, "returned": returned, "claim": claim, "quantity": qty}
 
 
 def _parse(raw: str) -> Dict:

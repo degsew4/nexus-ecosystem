@@ -1,98 +1,177 @@
-@import url('https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800,500,700,400,900&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+Ethiopic:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --app-font: 'Rajdhani';
+}
+
+html { font-size: 16px; }
+html[data-size="small"] { font-size: 14px; }
+html[data-size="large"] { font-size: 18px; }
+
 body {
-    margin: 0;
-    font-family: 'Noto Sans Ethiopic', 'IBM Plex Sans', sans-serif;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+  margin: 0;
+  font-family: var(--app-font), 'Noto Sans Ethiopic', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ---------- THEME PRESETS ---------- */
+@layer base {
+  :root, [data-theme="neon"] {
+    --background: 222 47% 6%;
+    --foreground: 185 25% 92%;
+    --card: 222 42% 9%;
+    --card-foreground: 185 25% 92%;
+    --popover: 222 44% 8%;
+    --popover-foreground: 185 25% 92%;
+    --primary: 187 95% 55%;
+    --primary-foreground: 222 47% 6%;
+    --secondary: 222 32% 14%;
+    --secondary-foreground: 185 25% 92%;
+    --muted: 222 28% 15%;
+    --muted-foreground: 200 14% 62%;
+    --accent: 320 90% 62%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 85% 63%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 72% 48%;
+    --border: 187 45% 20%;
+    --input: 187 40% 18%;
+    --ring: 187 95% 55%;
+    --radius: 0.25rem;
+    --glow: 187 95% 55%;
+  }
+  [data-theme="matrix"] {
+    --background: 150 35% 4%;
+    --foreground: 140 30% 88%;
+    --card: 150 30% 7%;
+    --card-foreground: 140 30% 88%;
+    --popover: 150 32% 6%;
+    --popover-foreground: 140 30% 88%;
+    --primary: 142 85% 50%;
+    --primary-foreground: 150 35% 4%;
+    --secondary: 150 22% 12%;
+    --secondary-foreground: 140 30% 88%;
+    --muted: 150 20% 13%;
+    --muted-foreground: 140 14% 58%;
+    --accent: 95 85% 55%;
+    --accent-foreground: 150 35% 4%;
+    --destructive: 0 80% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 85% 50%;
+    --border: 142 40% 18%;
+    --input: 142 35% 16%;
+    --ring: 142 85% 50%;
+    --radius: 0.25rem;
+    --glow: 142 85% 50%;
+  }
+  [data-theme="synthwave"] {
+    --background: 265 50% 7%;
+    --foreground: 300 25% 92%;
+    --card: 265 44% 10%;
+    --card-foreground: 300 25% 92%;
+    --popover: 265 46% 9%;
+    --popover-foreground: 300 25% 92%;
+    --primary: 305 92% 64%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 265 32% 16%;
+    --secondary-foreground: 300 25% 92%;
+    --muted: 265 28% 17%;
+    --muted-foreground: 290 16% 66%;
+    --accent: 190 95% 58%;
+    --accent-foreground: 265 50% 7%;
+    --destructive: 350 90% 64%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 160 80% 52%;
+    --border: 305 45% 28%;
+    --input: 305 40% 24%;
+    --ring: 305 92% 64%;
+    --radius: 0.25rem;
+    --glow: 305 92% 64%;
+  }
+  [data-theme="amber"] {
+    --background: 28 25% 6%;
+    --foreground: 40 30% 90%;
+    --card: 28 22% 9%;
+    --card-foreground: 40 30% 90%;
+    --popover: 28 24% 8%;
+    --popover-foreground: 40 30% 90%;
+    --primary: 38 96% 55%;
+    --primary-foreground: 28 25% 6%;
+    --secondary: 28 20% 14%;
+    --secondary-foreground: 40 30% 90%;
+    --muted: 28 18% 15%;
+    --muted-foreground: 38 16% 60%;
+    --accent: 16 90% 56%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 84% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 150 70% 48%;
+    --border: 38 45% 22%;
+    --input: 38 40% 20%;
+    --ring: 38 96% 55%;
+    --radius: 0.25rem;
+    --glow: 38 96% 55%;
+  }
+  [data-theme="light"] {
+    --background: 210 30% 96%;
+    --foreground: 222 40% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 40% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 40% 12%;
+    --primary: 200 90% 42%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 25% 90%;
+    --secondary-foreground: 222 40% 12%;
+    --muted: 210 25% 90%;
+    --muted-foreground: 215 18% 42%;
+    --accent: 320 75% 50%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 75% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 65% 38%;
+    --border: 214 20% 80%;
+    --input: 214 20% 80%;
+    --ring: 200 90% 42%;
+    --radius: 0.25rem;
+    --glow: 200 90% 42%;
+  }
 }
 
 @layer base {
-    :root {
-        --background: 0 0% 100%;
-        --foreground: 0 0% 2%;
-        --card: 0 0% 100%;
-        --card-foreground: 0 0% 2%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 0 0% 2%;
-        --primary: 223 100% 33%;
-        --primary-foreground: 0 0% 100%;
-        --secondary: 0 0% 96%;
-        --secondary-foreground: 0 0% 2%;
-        --muted: 0 0% 96%;
-        --muted-foreground: 0 0% 40%;
-        --accent: 0 0% 96%;
-        --accent-foreground: 0 0% 2%;
-        --destructive: 3 100% 59%;
-        --destructive-foreground: 0 0% 100%;
-        --border: 0 0% 88%;
-        --input: 0 0% 88%;
-        --ring: 223 100% 33%;
-        --success: 158 100% 32%;
-        --chart-1: 223 100% 33%;
-        --chart-2: 158 100% 32%;
-        --chart-3: 0 0% 60%;
-        --chart-4: 43 74% 49%;
-        --chart-5: 3 100% 59%;
-        --radius: 0rem;
-    }
-}
-
-@layer base {
-    * {
-        @apply border-border;
-    }
-    body {
-        @apply bg-background text-foreground;
-    }
-    ::selection {
-        background: hsl(var(--primary));
-        color: hsl(var(--primary-foreground));
-    }
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground; }
+  ::selection { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
 }
 
 @layer utilities {
-    .font-display {
-        font-family: 'Cabinet Grotesk', 'Noto Sans Ethiopic', sans-serif;
-    }
-    .font-mono-data {
-        font-family: 'IBM Plex Mono', monospace;
-    }
-    .overline {
-        text-transform: uppercase;
-        letter-spacing: 0.2em;
-        font-size: 0.7rem;
-        font-weight: 700;
-    }
-    .grid-bg {
-        background-image:
-            linear-gradient(to right, hsl(0 0% 92%) 1px, transparent 1px),
-            linear-gradient(to bottom, hsl(0 0% 92%) 1px, transparent 1px);
-        background-size: 28px 28px;
-    }
-    .hard-shadow {
-        box-shadow: 4px 4px 0px 0px hsl(0 0% 2%);
-    }
-    .hard-shadow-primary {
-        box-shadow: 4px 4px 0px 0px hsl(var(--primary));
-    }
+  .font-display { font-family: 'Orbitron', 'Noto Sans Ethiopic', sans-serif; }
+  .font-mono-data { font-family: 'Share Tech Mono', 'IBM Plex Mono', monospace; }
+  .overline { text-transform: uppercase; letter-spacing: 0.22em; font-size: 0.68rem; font-weight: 700; }
+  .neon-text { text-shadow: 0 0 8px hsl(var(--glow) / 0.7), 0 0 22px hsl(var(--glow) / 0.35); }
+  .neon-border { box-shadow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 0 16px hsl(var(--glow) / 0.28); }
+  .neon-glow { box-shadow: 0 0 18px hsl(var(--glow) / 0.45); }
+  .grid-hud {
+    background-image:
+      linear-gradient(to right, hsl(var(--primary) / 0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--primary) / 0.07) 1px, transparent 1px);
+    background-size: 30px 30px;
+  }
+  .glass { background: hsl(var(--card) / 0.7); backdrop-filter: blur(14px); }
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: hsl(0 0% 96%); }
-::-webkit-scrollbar-thumb { background: hsl(0 0% 75%); border: 2px solid hsl(0 0% 96%); }
-::-webkit-scrollbar-thumb:hover { background: hsl(0 0% 55%); }
+/* Equalizer bars for now-playing radio */
+@keyframes eq { 0%,100%{ transform: scaleY(0.3);} 50%{ transform: scaleY(1);} }
+.eq-bar { width: 3px; height: 16px; background: hsl(var(--primary)); transform-origin: bottom; animation: eq 0.8s ease-in-out infinite; }
 
-@layer base {
-    [data-debug-wrapper="true"] {
-        display: contents !important;
-    }
-}
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: hsl(var(--background)); }
+::-webkit-scrollbar-thumb { background: hsl(var(--primary) / 0.4); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: hsl(var(--primary) / 0.7); }
+
+@layer base { [data-debug-wrapper="true"] { display: contents !important; } }

@@ -1,4 +1,4 @@
-"""MongoDB storage for the Amharic name-ledger OCR app."""
+"""MongoDB storage for the Amharic name-ledger OCR app (with owner scoping + trash)."""
 from __future__ import annotations
 
 import os
@@ -23,21 +23,34 @@ def now_iso() -> str:
 class NameRecord(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     full_name: str = ""
+    phone: str = ""                 # ስልክ ቁጥር
+    photo: str = ""                 # base64 data URL thumbnail
     returned: bool = False          # ተመልሷል / አልተመለሰም
     claim: str = ""                 # ይገባኛል
     quantity: int = 1               # ብዛት
+    owner: Optional[str] = None     # user id, or None = public/shared
     source: str = "camera"
+    deleted: bool = False
+    deleted_at: Optional[str] = None
     created_at: str = Field(default_factory=now_iso)
 
 
 class RecordUpdate(BaseModel):
     full_name: Optional[str] = None
+    phone: Optional[str] = None
     returned: Optional[bool] = None
     claim: Optional[str] = None
     quantity: Optional[int] = None
 
 
+# fields excluded from list responses to keep payloads light on mobile
+LIST_PROJECTION = {"_id": 0}
+
+
 class Repository:
+    def _scope(self, owner: Optional[str], deleted: bool = False) -> dict:
+        return {"owner": owner, "deleted": deleted}
+
     async def insert_many(self, records: List[NameRecord]) -> List[NameRecord]:
         if not records:
             return []
@@ -48,41 +61,73 @@ class Repository:
         await db[COLLECTION].insert_one(record.model_dump())
         return record
 
-    async def list(self, search: Optional[str] = None) -> List[dict]:
-        query = {}
+    async def list(self, owner: Optional[str], search: Optional[str] = None) -> List[dict]:
+        query = self._scope(owner, deleted=False)
         if search:
-            query = {"full_name": {"$regex": search, "$options": "i"}}
-        cursor = db[COLLECTION].find(query, {"_id": 0}).sort("created_at", -1)
+            query["$or"] = [
+                {"full_name": {"$regex": search, "$options": "i"}},
+                {"phone": {"$regex": search, "$options": "i"}},
+                {"claim": {"$regex": search, "$options": "i"}},
+            ]
+        cursor = db[COLLECTION].find(query, LIST_PROJECTION).sort("created_at", -1)
         return await cursor.to_list(length=5000)
 
-    async def get(self, record_id: str) -> Optional[dict]:
-        return await db[COLLECTION].find_one({"id": record_id}, {"_id": 0})
+    async def list_trash(self, owner: Optional[str]) -> List[dict]:
+        cursor = db[COLLECTION].find(self._scope(owner, deleted=True), LIST_PROJECTION).sort("deleted_at", -1)
+        return await cursor.to_list(length=5000)
 
-    async def update(self, record_id: str, update: RecordUpdate) -> Optional[dict]:
+    async def get(self, record_id: str, owner: Optional[str]) -> Optional[dict]:
+        return await db[COLLECTION].find_one({"id": record_id, "owner": owner}, {"_id": 0})
+
+    async def update(self, record_id: str, owner: Optional[str], update: RecordUpdate) -> Optional[dict]:
         patch = {k: v for k, v in update.model_dump().items() if v is not None}
-        if not patch:
-            return await self.get(record_id)
-        await db[COLLECTION].update_one({"id": record_id}, {"$set": patch})
-        return await self.get(record_id)
+        if patch:
+            await db[COLLECTION].update_one({"id": record_id, "owner": owner}, {"$set": patch})
+        return await self.get(record_id, owner)
 
-    async def delete(self, record_id: str) -> bool:
-        res = await db[COLLECTION].delete_one({"id": record_id})
+    async def set_photo(self, record_id: str, owner: Optional[str], photo: str) -> Optional[dict]:
+        await db[COLLECTION].update_one({"id": record_id, "owner": owner}, {"$set": {"photo": photo}})
+        return await self.get(record_id, owner)
+
+    async def soft_delete(self, record_id: str, owner: Optional[str]) -> bool:
+        res = await db[COLLECTION].update_one(
+            {"id": record_id, "owner": owner, "deleted": False},
+            {"$set": {"deleted": True, "deleted_at": now_iso()}},
+        )
+        return res.modified_count > 0
+
+    async def restore(self, record_id: str, owner: Optional[str]) -> bool:
+        res = await db[COLLECTION].update_one(
+            {"id": record_id, "owner": owner, "deleted": True},
+            {"$set": {"deleted": False, "deleted_at": None}},
+        )
+        return res.modified_count > 0
+
+    async def purge(self, record_id: str, owner: Optional[str]) -> bool:
+        res = await db[COLLECTION].delete_one({"id": record_id, "owner": owner, "deleted": True})
         return res.deleted_count > 0
 
-    async def stats(self) -> dict:
+    async def empty_trash(self, owner: Optional[str]) -> int:
+        res = await db[COLLECTION].delete_many({"owner": owner, "deleted": True})
+        return res.deleted_count
+
+    async def stats(self, owner: Optional[str]) -> dict:
         col = db[COLLECTION]
-        total = await col.count_documents({})
-        returned = await col.count_documents({"returned": True})
-        not_returned = await col.count_documents({"returned": False})
+        base = self._scope(owner, deleted=False)
+        total = await col.count_documents(base)
+        returned = await col.count_documents({**base, "returned": True})
         agg = await col.aggregate([
+            {"$match": base},
             {"$group": {"_id": None, "qty": {"$sum": "$quantity"}}},
         ]).to_list(length=1)
         qty = int(agg[0]["qty"]) if agg else 0
+        trash = await col.count_documents(self._scope(owner, deleted=True))
         return {
             "total": total,
             "returned": returned,
-            "not_returned": not_returned,
+            "not_returned": total - returned,
             "quantity": qty,
+            "trash": trash,
         }
 
 
