@@ -1,0 +1,41 @@
+{
+  "summary": "Comprehensive backend + frontend testing of the rebuilt Amharic name-ledger OCR app (የአይኔ ብርሃን). 13/13 pytest backend tests passed: vision-OCR upload returns structured records {full_name, returned, quantity, claim} + raw_text + preview, validation 400/415 enforced, list+search, manual create, PATCH with Amharic claim, PATCH/DELETE 404s, and stats aggregation match listing. Frontend Playwright flow on the live preview URL also fully green: file-upload pathway (no camera in headless) shows preview, populates records-table with 4 OCR rows (Abebe Kebede / Almaz Tesfa / Daniel Mola / Sara Bekele), stat cards update (total +4, quantity reflects sum), returned/not-returned toggles, name/claim/quantity blur-edits persist, add-row adds a blank row, delete-record removes a row. No console errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Capture card / OCR result panel", "issues": ["The <pre data-testid='ocr-result'> field shows the status string ('ወደ OCR በመላክ ላይ...') when the LLM omits raw_text. Cosmetic — records still populate correctly. Consider showing a fallback like 'ጥሬ ጽሑፍ የለም' when raw_text is empty so the panel isn't confused with the loading status."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_name_ledger_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Optional: distinguish status text from rawText in the ocr-result panel (separate state or visible label) so users can see whether the LLM returned any raw text.",
+    "Optional: when EMERGENT_LLM_KEY is missing, upload currently returns 500 with the engine error — fine but consider a 503-style message in the UI toast."
+  ],
+  "critical_code_review_comments": [
+    "server.py: HTTPException re-raises are wrapped in a broad try/except — Empty/415 paths raise BEFORE the try block, so OK. But `except Exception` swallows HTTPException too if reordered; keep current ordering.",
+    "ocr_engine.py: JSON parser falls back to per-line records if the model returns prose. This can yield bogus 'records' from raw OCR text (header lines etc). Filter at least lines starting with column titles (Name/Returned/Qty/Claim) or numeric-only lines.",
+    "storage.py: `_id` correctly excluded via projection. `stats()` does count_documents twice (returned/not_returned) — fine for small collections; for scale consider a single aggregation.",
+    "NameTracker.jsx: file-input is hidden — only triggered via the 'ምስል ስቀል' wrapper button (which has no data-testid). The file-input itself has data-testid='file-input' so tests can drive it directly (we did). Good.",
+    "NameTracker.jsx: open-camera-btn relies on getUserMedia which doesn't exist in headless and on non-HTTPS — already documented in the request. Not a bug.",
+    "NameTracker.jsx: blur-based saves can be lost if the user navigates away before blur — minor; usually acceptable for a quick-edit table."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_name_ledger_api.py (new)",
+    "/app/test_reports/pytest/pytest_results.xml (overwritten by pytest)"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (all critical flows)"},
+  "test_credentials": "N/A — no auth in this app.",
+  "seed_data_creation": "Pytest fixture creates blank records prefixed with 'TEST_' and deletes them in teardown. OCR upload tests create 4 real records per run (from a synthesized PNG of 4 names) — these remain in the name_records collection. After this run the collection holds the names Abebe Kebede / Almaz Tesfa / Daniel Mola / Sara Bekele plus a few rows created/deleted by the UI test. Total ~11 rows visible on dashboard; safe to wipe before next iteration if desired.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Regression suite: /app/backend/tests/test_name_ledger_api.py — synthesizes its own PNG with PIL using Liberation fonts (DejaVu is not available in /tmp shell but works inside pytest env via load_default fallback). Use `REACT_APP_BACKEND_URL=<preview_url> pytest backend/tests/test_name_ledger_api.py -v`. OCR latency ~2-5s; default timeouts in the suite are 120s for upload. For frontend testing always use file-input (data-testid='file-input') — open-camera-btn requires real camera/HTTPS getUserMedia and is unusable in headless. UI testids confirmed working: file-input, upload-btn, upload-progress, preview-img, ocr-result, records-table, record-row, mark-returned-btn, mark-not-returned-btn, name-input, claim-input, quantity-input, delete-record-btn, add-row-btn, stat-{ሙሉ ስም|ተመልሷል|አልተመለሰም|ብዛት}.",
+  "rca of the issue": "No issues to RCA. Backend OCR pipeline + storage + stats are correct; frontend wiring is complete; React-Query refresh keeps stats and table in sync after every mutation."
+}
