@@ -9,9 +9,11 @@ load_dotenv(ROOT_DIR / ".env")
 import os  # noqa: E402
 from typing import Optional, List  # noqa: E402
 from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, Depends  # noqa: E402
+from fastapi.responses import Response  # noqa: E402
 from starlette.middleware.cors import CORSMiddleware  # noqa: E402
 
 from ocr_engine import extract_records  # noqa: E402
+from exporters import export_records  # noqa: E402
 from preprocessing import make_thumbnail  # noqa: E402
 from scanner import smart_scan  # noqa: E402
 from storage import repository, NameRecord, RecordUpdate  # noqa: E402
@@ -143,6 +145,20 @@ async def scan_documents(
 @api_router.get("/v1/records")
 async def list_records(search: str | None = None, user: Optional[dict] = Depends(get_optional_user)):
     return await repository.list(owner_of(user), search=search)
+
+
+@api_router.get("/v1/export")
+async def export_records_endpoint(format: str = "xlsx", user: Optional[dict] = Depends(get_optional_user)):
+    records = await repository.list(owner_of(user))
+    try:
+        content, media_type, filename = export_records(records, format)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Unsupported export format")
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @api_router.get("/v1/records/{record_id}")

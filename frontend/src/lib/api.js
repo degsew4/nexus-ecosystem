@@ -21,6 +21,21 @@ export const updateRecord = (id, patch) => http.patch(`/v1/records/${id}`, patch
 export const deleteRecord = (id) => http.delete(`/v1/records/${id}`).then((r) => r.data);
 export const getStats = () => http.get("/v1/stats").then((r) => r.data);
 
+export const exportRecords = (format) =>
+  http.get("/v1/export", { params: { format }, responseType: "blob" }).then((r) => {
+    const dispo = r.headers["content-disposition"] || "";
+    const m = dispo.match(/filename="?([^"]+)"?/);
+    const filename = m ? m[1] : `ayine.${format}`;
+    const url = window.URL.createObjectURL(new Blob([r.data]));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  });
+
 export const uploadDocument = (file, onProgress) => {
   const form = new FormData();
   form.append("file", file, "capture.jpg");
