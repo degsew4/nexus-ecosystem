@@ -36,6 +36,7 @@ photo fields — mobile-friendly and light on memory.
 - LIVE / real-work hardening (2026-06-28): wiped all demo/test data (0 records; only admin user). No mocks anywhere — OCR=gpt-4o, radio=radio-browser+Kan Reka, auth=JWT.
   Lightweight mobile list: records/trash exclude photo base64 (return has_photo); photos lazy-loaded & cached via GET /api/v1/records/{id}. Real-time: records/stats poll every 20s + refetch on window focus. Photo endpoint returns 400 on invalid images.
 - ADVANCED CAMERA + SMART AI SCANNER (2026-06-28): OpenCV document detection + perspective (top-down) correction + CLAHE/sharpen enhancement before gpt-4o OCR. Single upload returns detected + enhanced preview. NEW multi-page POST /v1/documents/scan (batch, per-page isolation). Frontend useCamera hook (switch front/back, torch, zoom, framing guides) + CameraScanner with multi-shot batch capture & multi-file import.
+- Compact underlined table headers; NEW CONTACT modal (AddContactModal) — manual add with full name/phone/qty/claim/returned + optional photo, Save persists via POST /v1/records (+photo); graceful photo-fail handling. Quick blank "+" add-row retained.
 - Tested: iterations 3–6 backend + frontend E2E — 100% pass (iter6: 10/10 backend smart-scan/multi-page/error paths + full CameraScanner UI). Camera (getUserMedia/torch/zoom) verified — works on a real HTTPS device.
 
 ## Backlog / Next

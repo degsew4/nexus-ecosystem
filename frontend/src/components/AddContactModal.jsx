@@ -36,8 +36,9 @@ export default function AddContactModal({ open, onClose, onSaved }) {
   const save = async () => {
     if (!form.full_name.trim()) { toast.error("ሙሉ ስም ያስፈልጋል"); return; }
     setBusy(true);
+    let rec;
     try {
-      const rec = await createRecord({
+      rec = await createRecord({
         full_name: form.full_name.trim(),
         phone: form.phone.trim(),
         claim: form.claim.trim(),
@@ -45,16 +46,23 @@ export default function AddContactModal({ open, onClose, onSaved }) {
         returned: form.returned,
         source: "manual",
       });
-      if (photoFile) await setRecordPhoto(rec.id, photoFile);
-      toast.success("ተቀምጧል");
-      reset();
-      onSaved && onSaved();
-      onClose();
     } catch {
       toast.error("ማስቀመጥ አልተሳካም");
-    } finally {
       setBusy(false);
+      return;
     }
+    if (photoFile) {
+      try {
+        await setRecordPhoto(rec.id, photoFile);
+      } catch {
+        toast.error("ሰው ተቀምጧል — ግን ፎቶ አልተቀመጠም");
+      }
+    }
+    toast.success("ተቀምጧል");
+    reset();
+    onSaved && onSaved();
+    onClose();
+    setBusy(false);
   };
 
   if (!open) return null;
