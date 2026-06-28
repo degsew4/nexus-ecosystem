@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Trash2, Plus, Check, X, Search, ImagePlus, Phone } from "lucide-react";
+import { Trash2, Plus, Check, X, Search, ImagePlus, Phone, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import {
   getRecords, getRecord, getStats, createRecord, updateRecord, deleteRecord, setRecordPhoto,
@@ -8,6 +8,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import CameraScanner from "@/components/CameraScanner";
+import AddContactModal from "@/components/AddContactModal";
 
 function StatCard({ label, value, accent }) {
   return (
@@ -41,6 +42,7 @@ export default function NameTracker() {
   const photoRef = useRef(null);
   const photoTargetRef = useRef(null);
   const [search, setSearch] = useState("");
+  const [showAddContact, setShowAddContact] = useState(false);
 
   const { data: records = [] } = useQuery({
     queryKey: ["records", search],
@@ -104,10 +106,14 @@ export default function NameTracker() {
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input data-testid="search-input" value={search} onChange={(e) => setSearch(e.target.value)}
                 placeholder="ፈልግ…"
-                className="w-40 sm:w-56 pl-8 pr-3 py-2 bg-black/20 border border-border focus:border-primary focus:outline-none text-sm font-mono-data" />
+                className="w-32 sm:w-52 pl-8 pr-3 py-2 bg-black/20 border border-border focus:border-primary focus:outline-none text-sm font-mono-data" />
             </div>
-            <button data-testid="add-row-btn" onClick={() => addMut.mutate()} className={cn(btn, "border-border hover:border-primary")}>
-              <Plus className="h-4 w-4" /> ረድፍ
+            <button data-testid="new-contact-btn" onClick={() => setShowAddContact(true)}
+              className={cn(btn, "bg-primary text-primary-foreground border-primary neon-glow")}>
+              <UserPlus className="h-4 w-4" /> አዲስ ሰው
+            </button>
+            <button data-testid="add-row-btn" onClick={() => addMut.mutate()} className={cn(btn, "border-border hover:border-primary")} title="ባዶ ረድፍ ጨምር">
+              <Plus className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -186,6 +192,8 @@ export default function NameTracker() {
           </table>
         </div>
       </section>
+
+      <AddContactModal open={showAddContact} onClose={() => setShowAddContact(false)} onSaved={refresh} />
     </div>
   );
 }
