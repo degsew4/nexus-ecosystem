@@ -1,15 +1,13 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Camera, CameraOff, Aperture, Send, Trash2, Plus, Check, X, Loader2, Search,
-  ImagePlus, Phone,
-} from "lucide-react";
+import { Trash2, Plus, Check, X, Search, ImagePlus, Phone } from "lucide-react";
 import { toast } from "sonner";
 import {
-  getRecords, getRecord, getStats, createRecord, updateRecord, deleteRecord, uploadDocument, setRecordPhoto,
+  getRecords, getRecord, getStats, createRecord, updateRecord, deleteRecord, setRecordPhoto,
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
+import CameraScanner from "@/components/CameraScanner";
 
 function StatCard({ label, value, accent }) {
   return (
@@ -40,20 +38,8 @@ function PhotoThumb({ rec, onClick }) {
 export default function NameTracker() {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const videoRef = useRef(null);
-  const canvasRef = useRef(null);
-  const fileRef = useRef(null);
   const photoRef = useRef(null);
-  const streamRef = useRef(null);
   const photoTargetRef = useRef(null);
-
-  const [cameraOn, setCameraOn] = useState(false);
-  const [captured, setCaptured] = useState(null);
-  const [preview, setPreview] = useState(null);
-  const [progress, setProgress] = useState(0);
-  const [uploading, setUploading] = useState(false);
-  const [rawText, setRawText] = useState("");
-  const [status, setStatus] = useState("ካሜራ አብራ ወይም ምስል ስቀል");
   const [search, setSearch] = useState("");
 
   const { data: records = [] } = useQuery({
@@ -85,62 +71,6 @@ export default function NameTracker() {
     onSuccess: (_d, vars) => { qc.invalidateQueries({ queryKey: ["photo", vars.id] }); refresh(); toast.success("ፎቶ ተቀምጧል"); },
   });
 
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) { streamRef.current.getTracks().forEach((t) => t.stop()); streamRef.current = null; }
-    if (videoRef.current) videoRef.current.srcObject = null;
-    setCameraOn(false);
-  }, []);
-  useEffect(() => () => stopCamera(), [stopCamera]);
-
-  const openCamera = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-      streamRef.current = stream;
-      if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
-      setCameraOn(true);
-      setStatus("ካሜራው በርቷል — ፎቶ ያንሱ");
-    } catch (err) {
-      setStatus("ካሜራ መክፈት አልተቻለም");
-      toast.error("ካሜራ መክፈት አልተቻለም");
-    }
-  };
-
-  const capture = () => {
-    const video = videoRef.current, canvas = canvasRef.current;
-    const ctx = canvas.getContext("2d");
-    canvas.width = video.videoWidth || 1280; canvas.height = video.videoHeight || 720;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL("image/jpeg", 0.95);
-    setCaptured(url); setPreview(url);
-    setStatus("ፎቶ ተነስቷል — ወደ OCR ይላኩ");
-  };
-
-  const onPickFile = (e) => {
-    const f = e.target.files?.[0]; if (!f) return;
-    const reader = new FileReader();
-    reader.onload = () => { setCaptured(reader.result); setPreview(reader.result); setStatus("ምስል ተመርጧል — ወደ OCR ይላኩ"); };
-    reader.readAsDataURL(f);
-  };
-
-  const upload = async () => {
-    if (!captured) { toast.error("መጀመሪያ ፎቶ ያንሱ"); return; }
-    setUploading(true); setProgress(15); setStatus("ወደ OCR በመላክ ላይ…");
-    try {
-      const blob = await (await fetch(captured)).blob();
-      const res = await uploadDocument(blob, (p) => setProgress(Math.min(90, p)));
-      setProgress(100);
-      setRawText(res.raw_text || "");
-      if (res.preview) setPreview(res.preview);
-      refresh();
-      setStatus(`${res.count} ስም ተገኝቷል`);
-      toast.success(`${res.count} ስም ተጨምሯል`);
-    } catch {
-      setStatus("ስህተት ተፈጥሯል"); toast.error("OCR አልተሳካም");
-    } finally {
-      setUploading(false); setTimeout(() => setProgress(0), 1200);
-    }
-  };
-
   const triggerPhoto = (id) => { photoTargetRef.current = id; photoRef.current?.click(); };
   const onPhotoPicked = (e) => {
     const f = e.target.files?.[0];
@@ -160,67 +90,8 @@ export default function NameTracker() {
         <StatCard label="ብዛት" value={stats?.quantity} accent="text-accent" />
       </div>
 
-      {/* Capture */}
-      <section className="border border-border bg-card/50 mb-6">
-        <div className="flex items-center justify-between flex-wrap gap-3 px-4 py-3 border-b border-border">
-          <h2 className="font-display tracking-wide text-lg neon-text" style={{ fontWeight: 700 }}>ምስል ቅረጻ</h2>
-          <div className="flex flex-wrap gap-2">
-            <button data-testid="open-camera-btn" onClick={openCamera} disabled={cameraOn}
-              className={cn(btn, cameraOn ? "border-border text-muted-foreground cursor-not-allowed" : "bg-primary text-primary-foreground border-primary neon-glow")}>
-              <Camera className="h-4 w-4" /> ቅረጽ ካሜራ
-            </button>
-            <button data-testid="stop-camera-btn" onClick={() => { stopCamera(); setStatus("ካሜራው ቆሟል"); }} disabled={!cameraOn}
-              className={cn(btn, "border-border hover:border-primary disabled:opacity-40 disabled:cursor-not-allowed")}>
-              <CameraOff className="h-4 w-4" /> አቁም
-            </button>
-            <button data-testid="capture-btn" onClick={capture} disabled={!cameraOn}
-              className={cn(btn, "border-border hover:border-primary disabled:opacity-40 disabled:cursor-not-allowed")}>
-              <Aperture className="h-4 w-4" /> ፎቶ አንሳ
-            </button>
-            <button onClick={() => fileRef.current?.click()} className={cn(btn, "border-border hover:border-primary")}>
-              <Plus className="h-4 w-4" /> ምስል ስቀል
-            </button>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} data-testid="file-input" />
-            <button data-testid="upload-btn" onClick={upload} disabled={!captured || uploading}
-              className={cn(btn, (!captured || uploading) ? "border-border text-muted-foreground cursor-not-allowed" : "bg-[hsl(var(--success))] text-white border-[hsl(var(--success))]")}>
-              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} ላክ ወደ OCR
-            </button>
-          </div>
-        </div>
-
-        <div className="h-1.5 bg-secondary">
-          <div className="h-full bg-primary neon-glow transition-all duration-200" style={{ width: `${progress}%` }} data-testid="upload-progress" />
-        </div>
-
-        <div className="grid lg:grid-cols-2">
-          <div className="p-4 border-b lg:border-b-0 lg:border-r border-border">
-            <div className="overline text-muted-foreground mb-2">ካሜራ</div>
-            <div className="relative bg-black aspect-video flex items-center justify-center overflow-hidden border border-border">
-              <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-contain" />
-              {!cameraOn && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-white/40">
-                  <Camera className="h-10 w-10 mb-2" strokeWidth={1.3} /><span className="text-sm">ካሜራ ጠፍቷል</span>
-                </div>
-              )}
-            </div>
-            <canvas ref={canvasRef} className="hidden" />
-          </div>
-          <div className="p-4">
-            <div className="overline text-muted-foreground mb-2">ቅድመ እይታ</div>
-            <div className="border border-border bg-black/30 min-h-[150px] flex items-center justify-center p-2 mb-3">
-              {preview ? <img src={preview} alt="preview" className="max-h-[220px] max-w-full object-contain" data-testid="preview-img" />
-                : <span className="text-muted-foreground text-sm">እዚህ ፎቶ ይታያል</span>}
-            </div>
-            <div className="overline text-muted-foreground mb-1 flex justify-between">
-              <span>OCR ውጤት</span>
-              <span className="text-[0.6rem] normal-case tracking-normal text-primary font-mono-data" data-testid="ocr-status">{status}</span>
-            </div>
-            <pre data-testid="ocr-result" className="font-mono-data text-xs whitespace-pre-wrap border border-border p-2 min-h-[50px] max-h-[130px] overflow-auto bg-black/20">
-{rawText || "ጥሬ ጽሑፍ እዚህ ይታያል"}
-            </pre>
-          </div>
-        </div>
-      </section>
+      {/* Smart camera scanner */}
+      <CameraScanner onComplete={refresh} />
 
       {/* Records */}
       <section className="border border-border bg-card/50">

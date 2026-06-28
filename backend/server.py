@@ -7,12 +7,13 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
 
 import os  # noqa: E402
-from typing import Optional  # noqa: E402
+from typing import Optional, List  # noqa: E402
 from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, Depends  # noqa: E402
 from starlette.middleware.cors import CORSMiddleware  # noqa: E402
 
 from ocr_engine import extract_records  # noqa: E402
-from preprocessing import preprocess_image, make_thumbnail  # noqa: E402
+from preprocessing import make_thumbnail  # noqa: E402
+from scanner import smart_scan  # noqa: E402
 from storage import repository, NameRecord, RecordUpdate  # noqa: E402
 from auth import auth_router, seed_admin, get_optional_user  # noqa: E402
 from radio import get_stations  # noqa: E402
@@ -45,7 +46,7 @@ async def radio_stations():
         raise HTTPException(status_code=502, detail="Radio service unavailable")
 
 
-# ---------------- OCR upload ----------------
+# ---------------- OCR upload (single image, smart-scanned) ----------------
 @api_router.post("/v1/documents/upload")
 async def upload_document(
     file: UploadFile = File(...),
@@ -61,15 +62,20 @@ async def upload_document(
     if not (mime.startswith("image/") or filename.endswith(IMAGE_EXTS)):
         raise HTTPException(status_code=415, detail="Only image files are supported")
 
-    result = {}
     try:
-        processed = preprocess_image(content)
-        result = await extract_records(processed)
+        scan = smart_scan(content)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Unsupported or corrupt image")
+    except Exception:  # noqa: BLE001
+        logger.exception("Smart scan failed")
+        raise HTTPException(status_code=500, detail="Document scan failed")
+
+    try:
+        result = await extract_records(scan["processed_png"])
     except Exception as exc:  # noqa: BLE001
         logger.exception("OCR extraction failed")
         raise HTTPException(status_code=500, detail=f"OCR failed: {exc}")
 
-    preview = make_thumbnail(content)
     owner = owner_of(user)
     records = [NameRecord(source=source_type, owner=owner, **r) for r in result.get("records", [])]
     await repository.insert_many(records)
@@ -78,7 +84,58 @@ async def upload_document(
         "raw_text": result.get("raw_text", ""),
         "count": len(records),
         "records": [r.model_dump() for r in records],
-        "preview": preview,
+        "preview": scan["preview"],
+        "detected": scan["detected"],
+    }
+
+
+# ---------------- Multi-page smart scan ----------------
+@api_router.post("/v1/documents/scan")
+async def scan_documents(
+    files: List[UploadFile] = File(...),
+    source_type: str = Form("camera"),
+    user: Optional[dict] = Depends(get_optional_user),
+):
+    if not files:
+        raise HTTPException(status_code=400, detail="No files uploaded")
+
+    owner = owner_of(user)
+    pages = []
+    all_records: list[NameRecord] = []
+
+    for idx, f in enumerate(files, start=1):
+        content = await f.read()
+        if not content:
+            continue
+        try:
+            scan = smart_scan(content)
+        except Exception:  # noqa: BLE001
+            pages.append({"index": idx, "error": "invalid image", "raw_text": "",
+                          "preview": None, "detected": False, "count": 0})
+            continue
+        try:
+            result = await extract_records(scan["processed_png"])
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("OCR failed on page %s", idx)
+            pages.append({"index": idx, "error": f"ocr failed: {exc}", "raw_text": "",
+                          "preview": scan["preview"], "detected": scan["detected"], "count": 0})
+            continue
+        recs = [NameRecord(source=source_type, owner=owner, **r) for r in result.get("records", [])]
+        all_records.extend(recs)
+        pages.append({
+            "index": idx,
+            "raw_text": result.get("raw_text", ""),
+            "preview": scan["preview"],
+            "detected": scan["detected"],
+            "count": len(recs),
+        })
+
+    await repository.insert_many(all_records)
+    return {
+        "pages": pages,
+        "count": len(all_records),
+        "records": [r.model_dump() for r in all_records],
+        "raw_text": "\n\n".join(p.get("raw_text", "") for p in pages if p.get("raw_text")),
     }
 
 

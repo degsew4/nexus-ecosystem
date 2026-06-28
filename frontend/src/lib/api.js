@@ -34,6 +34,19 @@ export const uploadDocument = (file, onProgress) => {
     .then((r) => r.data);
 };
 
+export const scanDocuments = (blobs, onProgress) => {
+  const form = new FormData();
+  blobs.forEach((b, i) => form.append("files", b, `scan_${i + 1}.jpg`));
+  form.append("source_type", "camera");
+  return http
+    .post("/v1/documents/scan", form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 300000,
+      onUploadProgress: (e) => onProgress && e.total && onProgress(Math.round((e.loaded / e.total) * 100)),
+    })
+    .then((r) => r.data);
+};
+
 export const setRecordPhoto = (id, file) => {
   const form = new FormData();
   form.append("file", file);
