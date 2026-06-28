@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  getRecords, getStats, createRecord, updateRecord, deleteRecord, uploadDocument, setRecordPhoto,
+  getRecords, getRecord, getStats, createRecord, updateRecord, deleteRecord, uploadDocument, setRecordPhoto,
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,21 @@ function StatCard({ label, value, accent }) {
         {value ?? 0}
       </div>
     </div>
+  );
+}
+
+function PhotoThumb({ rec, onClick }) {
+  const { data: photo } = useQuery({
+    queryKey: ["photo", rec.id],
+    queryFn: () => getRecord(rec.id).then((r) => r.photo || ""),
+    enabled: !!rec.has_photo,
+    staleTime: Infinity,
+  });
+  return (
+    <button onClick={onClick} data-testid="photo-btn"
+      className="h-12 w-12 border border-border hover:border-primary flex items-center justify-center overflow-hidden bg-black/20 transition-colors">
+      {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : <ImagePlus className="h-4 w-4 text-muted-foreground" />}
+    </button>
   );
 }
 
@@ -41,8 +56,18 @@ export default function NameTracker() {
   const [status, setStatus] = useState("ካሜራ አብራ ወይም ምስል ስቀል");
   const [search, setSearch] = useState("");
 
-  const { data: records = [] } = useQuery({ queryKey: ["records", search], queryFn: () => getRecords(search) });
-  const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: getStats });
+  const { data: records = [] } = useQuery({
+    queryKey: ["records", search],
+    queryFn: () => getRecords(search),
+    refetchInterval: 20000,
+    refetchOnWindowFocus: true,
+  });
+  const { data: stats } = useQuery({
+    queryKey: ["stats"],
+    queryFn: getStats,
+    refetchInterval: 20000,
+    refetchOnWindowFocus: true,
+  });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["records"] });
@@ -57,7 +82,7 @@ export default function NameTracker() {
   });
   const photoMut = useMutation({
     mutationFn: ({ id, file }) => setRecordPhoto(id, file),
-    onSuccess: () => { refresh(); toast.success("ፎቶ ተቀምጧል"); },
+    onSuccess: (_d, vars) => { qc.invalidateQueries({ queryKey: ["photo", vars.id] }); refresh(); toast.success("ፎቶ ተቀምጧል"); },
   });
 
   const stopCamera = useCallback(() => {
@@ -239,11 +264,7 @@ export default function NameTracker() {
               ) : records.map((rec) => (
                 <tr key={rec.id} className="border-b border-border hover:bg-primary/5 transition-colors" data-testid="record-row">
                   <td className="px-3 py-2">
-                    <button onClick={() => triggerPhoto(rec.id)} data-testid="photo-btn"
-                      className="h-12 w-12 border border-border hover:border-primary flex items-center justify-center overflow-hidden bg-black/20 transition-colors">
-                      {rec.photo ? <img src={rec.photo} alt="" className="h-full w-full object-cover" />
-                        : <ImagePlus className="h-4 w-4 text-muted-foreground" />}
-                    </button>
+                    <PhotoThumb rec={rec} onClick={() => triggerPhoto(rec.id)} />
                   </td>
                   <td className="px-3 py-2 min-w-[180px]">
                     <input defaultValue={rec.full_name}

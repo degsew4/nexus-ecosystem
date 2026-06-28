@@ -15,6 +15,7 @@ export const authLogout = () => http.post("/auth/logout").then((r) => r.data);
 // ---- records ----
 export const getRecords = (search) =>
   http.get("/v1/records", { params: search ? { search } : {} }).then((r) => r.data);
+export const getRecord = (id) => http.get(`/v1/records/${id}`).then((r) => r.data);
 export const createRecord = (body) => http.post("/v1/records", body).then((r) => r.data);
 export const updateRecord = (id, patch) => http.patch(`/v1/records/${id}`, patch).then((r) => r.data);
 export const deleteRecord = (id) => http.delete(`/v1/records/${id}`).then((r) => r.data);

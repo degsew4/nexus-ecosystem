@@ -69,12 +69,22 @@ class Repository:
                 {"phone": {"$regex": search, "$options": "i"}},
                 {"claim": {"$regex": search, "$options": "i"}},
             ]
-        cursor = db[COLLECTION].find(query, LIST_PROJECTION).sort("created_at", -1)
-        return await cursor.to_list(length=5000)
+        pipeline = [
+            {"$match": query},
+            {"$sort": {"created_at": -1}},
+            {"$addFields": {"has_photo": {"$gt": [{"$strLenCP": {"$ifNull": ["$photo", ""]}}, 0]}}},
+            {"$project": {"_id": 0, "photo": 0}},
+        ]
+        return await db[COLLECTION].aggregate(pipeline).to_list(length=5000)
 
     async def list_trash(self, owner: Optional[str]) -> List[dict]:
-        cursor = db[COLLECTION].find(self._scope(owner, deleted=True), LIST_PROJECTION).sort("deleted_at", -1)
-        return await cursor.to_list(length=5000)
+        pipeline = [
+            {"$match": self._scope(owner, deleted=True)},
+            {"$sort": {"deleted_at": -1}},
+            {"$addFields": {"has_photo": {"$gt": [{"$strLenCP": {"$ifNull": ["$photo", ""]}}, 0]}}},
+            {"$project": {"_id": 0, "photo": 0}},
+        ]
+        return await db[COLLECTION].aggregate(pipeline).to_list(length=5000)
 
     async def get(self, record_id: str, owner: Optional[str]) -> Optional[dict]:
         return await db[COLLECTION].find_one({"id": record_id, "owner": owner}, {"_id": 0})

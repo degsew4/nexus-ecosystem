@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 5 verifies the new lightweight list/photo contract: GET /api/v1/records and /api/v1/trash exclude the heavy 'photo' base64 and include boolean 'has_photo'; full record (incl. photo data URL) is fetched per-row via GET /api/v1/records/{id}. New pytest suite test_iteration5_list_photo_contract.py runs 10/10 against the live preview URL. Frontend Playwright smoke is fully green: clean state (0/0/0/0 stats, empty-records), inline name/phone/claim/qty edits persist on blur, returned/not-returned toggles work, search filters correctly, delete moves to /trash and the row is visible there, /settings + /login load, radio bar shows 11 stations including exactly 1 Kan Reka. Lazy PhotoThumb verified end-to-end: after POST /records/{id}/photo the list response flips has_photo to true (still no 'photo' field) AND the detail endpoint returns 'photo' as a 'data:image/jpeg;base64,...' string AND the <img> inside [data-testid=photo-btn] renders with a non-empty src (2111 chars). Anonymous public ledger is scoped separately from admin's private ledger (verified). No demo/seed records exist (stats={total:0,returned:0,not_returned:0,quantity:0,trash:0}). OCR upload (gpt-4o) returns 200 with records/count/preview.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/v1/records/{id}/photo", "issue": "Uploading an extremely small PNG (1x1 px) causes a 500 because PIL Image.thumbnail / make_thumbnail in /app/backend/preprocessing.py raises on degenerate dimensions. Real camera/file uploads are unaffected. Suggest wrapping the conversion in try/except and returning 400 with 'invalid image' instead of 500. Real 200x80+ images work perfectly."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration5_list_photo_contract.py",
+    "/app/test_reports/pytest/iter5_results.xml"
+  ],
+  "action_items": [
+    "Optional LOW: harden /api/v1/records/{id}/photo against invalid/degenerate images — wrap make_thumbnail call in try/except and raise HTTPException(400) instead of letting it bubble to 500."
+  ],
+  "critical_code_review_comments": [
+    "storage.py list/list_trash correctly use aggregation pipeline with $addFields has_photo = $strLenCP($photo)>0 and $project excludes 'photo' & '_id'. This keeps mobile payloads tiny — verified empirically: list rows have no 'photo' key but include 'has_photo': bool.",
+    "server.py GET /api/v1/records/{id} correctly returns 404 for unknown id and excludes _id via the projection in repository.get().",
+    "NameTracker.jsx PhotoThumb uses useQuery with enabled:!!rec.has_photo + staleTime:Infinity — perfect: photos are only fetched for rows that actually have a photo, then cached forever (until photoMut invalidates ['photo', id]). Upload flow correctly invalidates the per-id photo cache so the thumbnail updates without a full reload.",
+    "Both records and stats useQuery set refetchInterval:20000 + refetchOnWindowFocus:true — the real-time requirement is satisfied. (Note: window-focus refetch could not be reliably triggered from Playwright via dispatchEvent — this is a Playwright limitation, not a code bug; the 20s poll itself runs as expected.)",
+    "lib/api.js getRecord(id) is plumbed in; photoMut invalidates ['photo', vars.id] on success.",
+    "Trash.jsx no longer references rec.photo per the new list contract (consistent with backend change).",
+    "preprocessing.py make_thumbnail can throw on degenerate inputs (e.g. 1x1 PNG) — bubbles to a generic 500. Recommend defensive try/except → 400. Not a real-user blocker."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration5_list_photo_contract.py (new, 10/10 passing)",
+    "/app/test_reports/pytest/iter5_results.xml (new)",
+    "/app/test_reports/iteration_5.json (this report)"
+  ],
+  "success_rate": {"backend": "100% (10/10 on iter5 suite)", "frontend": "100% (lazy photo + smoke + radio all green)"},
+  "test_credentials": "admin@ayine.app / admin123 (verified login + /auth/me work; admin ledger correctly scoped separately from anon public ledger)",
+  "seed_data_creation": "Only transient test rows (TEST_ListContract, TEST_TrashContract, TEST_Frontend, TEST_RealtimeRow) — all cleaned up via DELETE + purge. Post-test stats verified back to {0,0,0,0,0}.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "List/photo contract is locked in: any test asserting list rows contain a 'photo' field is OUTDATED — list excludes photo and includes has_photo:bool; full photo is at GET /api/v1/records/{id}. The PhotoThumb component (data-testid=photo-btn) lazy-loads photos via getRecord with queryKey ['photo', id]. Photo uploads use [data-testid=photo-input] (hidden file input) after clicking photo-btn which sets photoTargetRef. Real-time: refetchInterval=20000 ms; window-focus refetch cannot be tested via Playwright dispatchEvent — wait 20s instead, or call qc.invalidateQueries from the page. DB is wiped clean (only admin user); the OCR upload endpoint uses gpt-4o and may take 3-10s. Radio: 11 stations always (10 Ethiopian + 1 Kan Reka). Auth uses httpOnly cookies + Bearer token; anonymous users get the shared public ledger (owner=null).",
+  "rca of the issue": "No blocking issues. Only finding: /api/v1/records/{id}/photo returns 500 (instead of 400) when given a degenerate 1x1 PNG because PIL's make_thumbnail raises on such inputs. Reproduction: POST a 1x1 PNG to /api/v1/records/{id}/photo → 500. Real device photos and any image ≥ ~10×10 work fine. Mitigation: wrap make_thumbnail(content, max_side=420) in try/except UnidentifiedImageError/ValueError and raise HTTPException(status_code=400, detail='Invalid image')."
+}

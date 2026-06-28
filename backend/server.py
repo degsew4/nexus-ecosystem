@@ -87,6 +87,14 @@ async def list_records(search: str | None = None, user: Optional[dict] = Depends
     return await repository.list(owner_of(user), search=search)
 
 
+@api_router.get("/v1/records/{record_id}")
+async def get_record(record_id: str, user: Optional[dict] = Depends(get_optional_user)):
+    doc = await repository.get(record_id, owner_of(user))
+    if not doc:
+        raise HTTPException(status_code=404, detail="Record not found")
+    return doc
+
+
 @api_router.post("/v1/records", response_model=NameRecord)
 async def create_record(record: NameRecord, user: Optional[dict] = Depends(get_optional_user)):
     record.owner = owner_of(user)

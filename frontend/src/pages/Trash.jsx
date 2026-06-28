@@ -45,7 +45,7 @@ export default function Trash() {
           {items.map((rec) => (
             <div key={rec.id} className="flex items-center gap-4 px-4 py-3" data-testid="trash-row">
               <div className="h-10 w-10 border border-border bg-black/20 flex items-center justify-center overflow-hidden shrink-0">
-                {rec.photo ? <img src={rec.photo} alt="" className="h-full w-full object-cover" /> : <span className="text-xs text-muted-foreground">—</span>}
+                <Trash2 className="h-4 w-4 text-muted-foreground" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate">{rec.full_name || "(ስም የለም)"}</div>
