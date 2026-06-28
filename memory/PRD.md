@@ -32,8 +32,10 @@ photo fields — mobile-friendly and light on memory.
 - Sci-fi neon UI + Settings (theme/font/size). Optional JWT login + per-user private ledgers.
 - Recycle bin (soft-delete → restore/purge/empty; soft-deleted rows are read-only).
 - Records: search, phone (auto-extracted) + photo upload per row, inline editing.
-- PWA: installable on phones (manifest + service worker + icons), Share/QR modal (QR via api.qrserver.com), Web Share API + copy link, install prompt (Android/desktop) + iOS instructions, Escape/backdrop close.
-- Tested: iteration_3 (12/12) + iteration_4 (11/11) backend + full frontend E2E — 100% pass.
+- PWA: installable on phones (manifest + service worker + icons), Share/QR modal, Web Share + copy link, install prompt + iOS instructions.
+- LIVE / real-work hardening (2026-06-28): wiped all demo/test data (0 records; only admin user). No mocks anywhere — OCR=gpt-4o, radio=radio-browser+Kan Reka, auth=JWT.
+  Lightweight mobile list: records/trash exclude photo base64 (return has_photo); photos lazy-loaded & cached via GET /api/v1/records/{id}. Real-time: records/stats poll every 20s + refetch on window focus. Photo endpoint returns 400 on invalid images.
+- Tested: iteration_3..5 backend + frontend E2E — 100% pass. Camera (getUserMedia) + smart scanner verified real (work on HTTPS device).
 
 ## Backlog / Next
 - P1: Verify camera + PWA install on a real phone; favorite radio stations.

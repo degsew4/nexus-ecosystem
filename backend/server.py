@@ -114,7 +114,10 @@ async def set_record_photo(record_id: str, file: UploadFile = File(...), user: O
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="Empty file")
-    thumb = make_thumbnail(content, max_side=420)
+    try:
+        thumb = make_thumbnail(content, max_side=420)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="Invalid image file")
     doc = await repository.set_photo(record_id, owner_of(user), thumb)
     if not doc:
         raise HTTPException(status_code=404, detail="Record not found")
