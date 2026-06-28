@@ -266,10 +266,13 @@ export default function NameTracker() {
                 <span className="text-muted-foreground text-sm">እዚህ የተነሳው ፎቶ ይታያል።</span>
               )}
             </div>
-            <div className="overline text-muted-foreground mb-2">OCR ውጤት</div>
+            <div className="overline text-muted-foreground mb-2 flex items-center justify-between">
+              <span>OCR ውጤት</span>
+              <span className="text-[0.65rem] normal-case tracking-normal text-primary font-mono-data" data-testid="ocr-status">{status}</span>
+            </div>
             <pre data-testid="ocr-result"
               className="font-mono-data text-sm whitespace-pre-wrap border border-border p-3 min-h-[60px] max-h-[160px] overflow-auto bg-background">
-{rawText || status}
+{rawText || "ጥሬ ጽሑፍ እዚህ ይታያል።"}
             </pre>
           </div>
         </div>

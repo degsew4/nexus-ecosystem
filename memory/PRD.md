@@ -1,34 +1,37 @@
-# Lumen OCR — PRD
+# የአይኔ ብርሃን — Amharic Name-Ledger OCR
 
 ## Original Problem Statement
-User supplied a Python project directory tree for an OCR (Optical Character Recognition) application (api/routes, OCR engine, preprocessing pipeline, postprocessing pipeline, storage repository, pdf_service, dashboard). No textual requirements. Built as a full-stack OCR web app.
+User first supplied a Python OCR project tree, then a Jinja/Bootstrap template for an Amharic
+camera-OCR name-ledger app ("የአይኔ ብርሃን"). User approved: replace the previous raw-text OCR app,
+keep React + FastAPI + MongoDB stack, do STRUCTURED extraction, save + editable, Amharic UI.
 
 ## Architecture
-- **Frontend:** React 19, react-router-dom v7, @tanstack/react-query, recharts, lucide-react, sonner. Swiss / high-contrast design (Cabinet Grotesk + IBM Plex Sans/Mono, sharp edges, International Klein Blue accent).
-- **Backend:** FastAPI (modular: server.py, ocr_engine.py, preprocessing.py, postprocessing.py, pdf_service.py, storage.py).
-- **OCR:** AI vision via `emergentintegrations` LlmChat → OpenAI **gpt-4o**, using `EMERGENT_LLM_KEY`. Returns JSON {text, confidence, language}.
-- **PDF:** PyMuPDF renders pages → PNG → OCR per page.
-- **DB:** MongoDB, collection `ocr_documents`.
+- **Frontend:** React 19 single page (`pages/NameTracker.jsx`), @tanstack/react-query, sonner, lucide-react, Tailwind. Noto Sans Ethiopic for Amharic glyphs; Swiss/Klein-blue accents.
+- **Backend:** FastAPI (`server.py`, `ocr_engine.py`, `preprocessing.py`, `storage.py`).
+- **OCR:** `emergentintegrations` LlmChat → OpenAI **gpt-4o** vision (EMERGENT_LLM_KEY). Returns JSON {raw_text, records[]}.
+- **DB:** MongoDB collection `name_records`.
 
-## Core Requirements (static)
-- Upload image (PNG/JPG/WEBP) or PDF → extract text → show with confidence score.
-- Persist documents; browse archive with search; per-doc split-pane detail (preview + text).
-- Dashboard with stats + activity chart.
+## Data Model — NameRecord
+full_name (str), returned (bool, ተመልሷል/አልተመለሰም), claim (str, ይገባኛል), quantity (int, ብዛት), source, created_at.
 
-## API
-- `POST /api/ocr` (multipart file) → OCRDocument
-- `GET /api/documents?search=` → summaries
-- `GET /api/documents/{id}` → full doc (+preview, pages)
-- `DELETE /api/documents/{id}`
-- `GET /api/stats` → totals, success_rate, recent[], activity[]
+## API (all under /api)
+- `POST /api/v1/documents/upload` (multipart image + source_type) → {raw_text, count, records[], preview}; persists records.
+- `GET /api/v1/records?search=` ; `POST /api/v1/records` (blank row)
+- `PATCH /api/v1/records/{id}` (full_name/returned/claim/quantity) ; `DELETE /api/v1/records/{id}`
+- `GET /api/v1/stats` → {total, returned, not_returned, quantity}
 
 ## Implemented (2026-06-26)
-- Full OCR pipeline (image + multi-page PDF), preprocessing (autocontrast/sharpness/resize), postprocessing (clean text + metrics).
-- Scan page (drag/drop upload, scanline animation, copy/download), Documents archive (search, delete), Dashboard (stat cards, area chart, recent), Document detail (resizable split-pane, zoom).
-- Tested: 12/12 backend pytest + full frontend Playwright flows — 100% pass.
+- Camera capture (getUserMedia) + file upload → vision OCR → structured rows auto-filled.
+- Editable records table (inline name/claim/quantity edits, returned/not-returned toggles, add/delete rows).
+- Stats cards (total / returned / not-returned / total quantity), upload progress, Amharic UI.
+- Tested: 13/13 backend pytest + full frontend flow (file-upload path) — 100% pass.
 
 ## Backlog / Next
-- P1: Batch upload (multiple files at once); export to PDF/DOCX/CSV.
-- P1: Bounding-box overlay on original image (word-level positions).
-- P2: Language/model selector; auth + per-user document scoping.
-- P2: Avoid persisting failed docs on transient API errors; refine OCR confidence fallback.
+- P1: Camera tested only on real device (headless has no camera) — verify on phone/HTTPS.
+- P1: Export list to CSV/Excel; bulk mark-returned.
+- P2: Better OCR fallback filtering (avoid header lines becoming records); search box in UI.
+- P2: Auth + per-user ledgers; offline/PWA capture.
+
+## Notes
+- Regression suite: /app/backend/tests/test_name_ledger_api.py
+- For automated frontend tests use data-testid="file-input" (camera unavailable in headless).
