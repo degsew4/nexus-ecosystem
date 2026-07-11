@@ -1,0 +1,147 @@
+import time
+import logging
+import yfinance as yf
+from indicators import to_heikin_ashi, compute_ssl_signals, compute_scanner_score, rsi, atr
+
+logger = logging.getLogger(__name__)
+
+REASONS = {
+    ("buy", "strong"): "היפוך SSL1 מעלה + מחיר מעל Baseline + אישור SSL2 + תנועת ATR חזקה",
+    ("sell", "strong"): "היפוך SSL1 מטה + מחיר מתחת ל-Baseline + אישור SSL2 + תנועת ATR חזקה",
+    ("buy", "med"): "היפוך ערוץ SSL1 כלפי מעלה",
+    ("sell", "med"): "היפוך ערוץ SSL1 כלפי מטה",
+    ("buy", "weak"): "חציית Baseline (HMA) כלפי מעלה",
+    ("sell", "weak"): "חציית Baseline (HMA) כלפי מטה",
+}
+
+_quotes_cache = {"ts": 0, "key": "", "data": None}
+
+def _df_to_candles(df):
+    candles = []
+    for idx, row in df.iterrows():
+        if any(map(lambda v: v != v, [row["Open"], row["High"], row["Low"], row["Close"]])):
+            continue
+        candles.append({
+            "time": idx.isoformat(),
+            "open": float(row["Open"]), "high": float(row["High"]),
+            "low": float(row["Low"]), "close": float(row["Close"]),
+            "volume": float(row.get("Volume", 0) or 0),
+        })
+    return candles
+
+def fetch_quotes_sync(tickers):
+    key = ",".join(sorted(tickers))
+    now = time.time()
+    if _quotes_cache["data"] is not None and _quotes_cache["key"] == key and now - _quotes_cache["ts"] < 60:
+        return _quotes_cache["data"]
+    result = []
+    daily = yf.download(tickers, period="1mo", interval="1d", group_by="ticker", progress=False, threads=True)
+    intra = yf.download(tickers, period="1d", interval="5m", group_by="ticker", progress=False, threads=True)
+    for t in tickers:
+        try:
+            d = daily[t] if len(tickers) > 1 else daily
+            d = d.dropna(subset=["Close"])
+            if d.empty:
+                continue
+            try:
+                i = intra[t] if len(tickers) > 1 else intra
+                i = i.dropna(subset=["Close"])
+            except Exception:
+                i = None
+            price = float(i["Close"].iloc[-1]) if i is not None and not i.empty else float(d["Close"].iloc[-1])
+            prev_close = float(d["Close"].iloc[-2]) if len(d) >= 2 else float(d["Close"].iloc[-1])
+            spark = [round(float(v), 4) for v in (i["Close"].tolist() if i is not None and not i.empty else d["Close"].tail(30).tolist())]
+            if len(spark) > 60:
+                spark = spark[::max(1, len(spark) // 60)]
+            volume = float(i["Volume"].sum()) if i is not None and not i.empty else float(d["Volume"].iloc[-1])
+            result.append({
+                "ticker": t,
+                "price": round(price, 4),
+                "prev_close": round(prev_close, 4),
+                "change_pct": round((price - prev_close) / prev_close * 100, 2) if prev_close else 0,
+                "volume": int(volume),
+                "sparkline": spark,
+            })
+        except Exception as e:
+            logger.warning(f"quote failed for {t}: {e}")
+    _quotes_cache.update({"ts": now, "key": key, "data": result})
+    return result
+
+def scan_ticker_sync(ticker, ssl_params, weights, lookback_bars=6):
+    t = yf.Ticker(ticker)
+    intra_df = t.history(period="5d", interval="5m")
+    daily_df = t.history(period="3mo", interval="1d")
+    if intra_df.empty or daily_df.empty:
+        return None
+    candles = _df_to_candles(intra_df)
+    if len(candles) < 30:
+        return None
+    price = candles[-1]["close"]
+    daily_closes = [float(v) for v in daily_df["Close"].dropna().tolist()]
+    prev_close = daily_closes[-2] if len(daily_closes) >= 2 else daily_closes[-1]
+    gap_pct = (price - prev_close) / prev_close * 100 if prev_close else 0
+    avg_vol = float(daily_df["Volume"].tail(20).mean() or 1)
+    last_day = candles[-1]["time"][:10]
+    today_candles = [c for c in candles if c["time"][:10] == last_day]
+    today_vol = sum(c["volume"] for c in today_candles)
+    vol_ratio = today_vol / avg_vol if avg_vol else 0
+    rsi_val = rsi(daily_closes, 14)
+    daily_candles = _df_to_candles(daily_df)
+    atr_arr = atr(daily_candles, 14)
+    atr_val = atr_arr[-1] if atr_arr and atr_arr[-1] == atr_arr[-1] else 0
+    atr_pct = atr_val / price * 100 if price else 0
+    tv = sum(c["volume"] for c in today_candles)
+    vwap = sum(((c["high"] + c["low"] + c["close"]) / 3) * c["volume"] for c in today_candles) / tv if tv else price
+    float_m = 999.0
+    try:
+        shares = t.fast_info.get("shares")
+        if shares:
+            float_m = round(shares / 1e6, 1)
+    except Exception:
+        pass
+    metrics = {
+        "gap_pct": gap_pct, "vol_ratio": vol_ratio, "float_m": float_m,
+        "rsi": rsi_val, "atr_pct": atr_pct, "above_vwap": price > vwap,
+        "si": 0, "catalyst": 0,
+    }
+    score = compute_scanner_score(metrics, weights)
+    ha = to_heikin_ashi(candles)
+    signals = compute_ssl_signals(ha, ssl_params)
+    found = None
+    for i in range(len(signals) - 1, max(len(signals) - 1 - lookback_bars, 0), -1):
+        if signals[i]:
+            found = (signals[i], candles[i])
+            break
+    return {
+        "ticker": ticker,
+        "price": round(price, 4),
+        "gap_pct": round(gap_pct, 2),
+        "vol_ratio": round(vol_ratio, 2),
+        "rsi": round(rsi_val, 1),
+        "atr_pct": round(atr_pct, 2),
+        "above_vwap": price > vwap,
+        "float_m": float_m,
+        "score": score,
+        "signal": None if not found else {
+            "type": found[0][0],
+            "tier": found[0][1],
+            "bar_time": found[1]["time"],
+            "reason": REASONS[(found[0][0], found[0][1])],
+        },
+    }
+
+def fetch_price_sync(ticker):
+    t = yf.Ticker(ticker)
+    df = t.history(period="1d", interval="5m")
+    if df.empty:
+        df = t.history(period="5d", interval="1d")
+    if df.empty:
+        return None
+    return round(float(df["Close"].dropna().iloc[-1]), 4)
+
+def validate_ticker_sync(ticker):
+    try:
+        df = yf.Ticker(ticker).history(period="5d", interval="1d")
+        return not df.empty
+    except Exception:
+        return False

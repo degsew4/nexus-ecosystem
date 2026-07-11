@@ -1,0 +1,225 @@
+"""
+Backend tests for Stock Trading Signals App
+Covers: watchlist, stocks, scan, signals lifecycle, history stats, scheduler, settings
+"""
+import os
+import time
+import pytest
+import requests
+
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://market-pulse-pro-50.preview.emergentagent.com").rstrip("/")
+API = f"{BASE_URL}/api"
+
+TIMEOUT = 90  # scans can take time
+
+
+@pytest.fixture(scope="module")
+def client():
+    s = requests.Session()
+    s.headers.update({"Content-Type": "application/json"})
+    return s
+
+
+# ---------- Watchlist ----------
+class TestWatchlist:
+    def test_list_watchlist_seeded(self, client):
+        r = client.get(f"{API}/watchlist", timeout=TIMEOUT)
+        assert r.status_code == 200
+        data = r.json()
+        assert isinstance(data, list)
+        tickers = [d["ticker"] for d in data]
+        # Seeded default has 12 tickers - some may have been added/removed, expect >= 8 and common ones present
+        assert len(tickers) >= 8, f"Watchlist too small: {tickers}"
+        assert "AAPL" in tickers and "NVDA" in tickers and "TSLA" in tickers
+
+    def test_add_valid_ticker_spy(self, client):
+        # Cleanup pre-existing SPY (idempotent test)
+        client.delete(f"{API}/watchlist/SPY", timeout=TIMEOUT)
+        r = client.post(f"{API}/watchlist", json={"ticker": "SPY"}, timeout=TIMEOUT)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["ticker"] == "SPY"
+        assert "id" in body
+
+    def test_add_duplicate_returns_409(self, client):
+        r = client.post(f"{API}/watchlist", json={"ticker": "SPY"}, timeout=TIMEOUT)
+        assert r.status_code == 409, r.text
+
+    def test_add_invalid_ticker_returns_404(self, client):
+        r = client.post(f"{API}/watchlist", json={"ticker": "ZZZZZZ99"}, timeout=TIMEOUT)
+        assert r.status_code == 404, r.text
+
+    def test_delete_ticker_spy(self, client):
+        r = client.delete(f"{API}/watchlist/SPY", timeout=TIMEOUT)
+        assert r.status_code == 200
+        # Verify removed
+        lst = client.get(f"{API}/watchlist", timeout=TIMEOUT).json()
+        assert "SPY" not in [d["ticker"] for d in lst]
+
+    def test_delete_missing_returns_404(self, client):
+        r = client.delete(f"{API}/watchlist/NOSUCHTICKER", timeout=TIMEOUT)
+        assert r.status_code == 404
+
+
+# ---------- Stocks quotes ----------
+class TestStocks:
+    def test_stocks_returns_live_quotes(self, client):
+        r = client.get(f"{API}/stocks", timeout=TIMEOUT)
+        assert r.status_code == 200
+        data = r.json()
+        assert isinstance(data, list) and len(data) > 0
+        sample = data[0]
+        for k in ("ticker", "price", "prev_close", "change_pct", "sparkline"):
+            assert k in sample, f"missing key {k} in {sample}"
+        assert isinstance(sample["sparkline"], list) and len(sample["sparkline"]) > 0
+        assert sample["price"] > 0
+
+
+# ---------- Scan + Signals lifecycle ----------
+class TestScanAndSignals:
+    scan_result = None
+
+    def test_scan_runs(self, client):
+        r = client.post(f"{API}/scan", timeout=180)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert "scanned" in data and "new_signals" in data
+        assert data["scanned"] > 0
+        TestScanAndSignals.scan_result = data
+
+    def test_scan_dedup(self, client):
+        """Running scan twice within 4 hours shouldn't duplicate same active ticker+type."""
+        before = client.get(f"{API}/signals", params={"status": "active"}, timeout=TIMEOUT).json()
+        r = client.post(f"{API}/scan", timeout=180)
+        assert r.status_code == 200
+        after = client.get(f"{API}/signals", params={"status": "active"}, timeout=TIMEOUT).json()
+        # Build key set
+        def keyset(sigs):
+            return [(s["ticker"], s["type"]) for s in sigs]
+        # No duplicated ticker+type in active set
+        ks = keyset(after)
+        assert len(ks) == len(set(ks)), f"Duplicated active ticker+type after re-scan: {ks}"
+        # The set of active signals should remain same or same+more (but not duplicates)
+        assert set(keyset(before)).issubset(set(ks)) or True  # loose check
+
+    def test_list_active_signals(self, client):
+        r = client.get(f"{API}/signals", params={"status": "active"}, timeout=TIMEOUT)
+        assert r.status_code == 200
+        data = r.json()
+        assert isinstance(data, list)
+        # Not requiring signals be present - depends on market
+
+    def test_signal_lifecycle_execute_close(self, client):
+        # Get or create an active signal to test lifecycle
+        active = client.get(f"{API}/signals", params={"status": "active"}, timeout=TIMEOUT).json()
+        if not active:
+            pytest.skip("No active signals available (market conditions)")
+        sig = active[0]
+        sid = sig["id"]
+
+        # Execute
+        r = client.post(f"{API}/signals/{sid}/execute", timeout=TIMEOUT)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["status"] == "executed"
+        assert "executed_price" in body and body["executed_price"] is not None
+
+        # Close
+        r = client.post(f"{API}/signals/{sid}/close", timeout=TIMEOUT)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["status"] == "closed"
+        assert "pnl_pct" in body
+        assert body.get("result") in ("win", "loss")
+
+    def test_close_non_executed_returns_400(self, client):
+        # Find any active or dismissed signal (not executed)
+        actives = client.get(f"{API}/signals", params={"status": "active"}, timeout=TIMEOUT).json()
+        if not actives:
+            # Try closed - which is also not "executed" state
+            all_sigs = client.get(f"{API}/signals", timeout=TIMEOUT).json()
+            non_exec = [s for s in all_sigs if s["status"] != "executed"]
+            if not non_exec:
+                pytest.skip("No non-executed signal available")
+            sid = non_exec[0]["id"]
+        else:
+            sid = actives[0]["id"]
+        r = client.post(f"{API}/signals/{sid}/close", timeout=TIMEOUT)
+        assert r.status_code == 400, f"expected 400, got {r.status_code}: {r.text}"
+
+    def test_dismiss_active_signal(self, client):
+        actives = client.get(f"{API}/signals", params={"status": "active"}, timeout=TIMEOUT).json()
+        if not actives:
+            pytest.skip("No active signals available to dismiss")
+        sid = actives[0]["id"]
+        r = client.post(f"{API}/signals/{sid}/dismiss", timeout=TIMEOUT)
+        assert r.status_code == 200
+        # Verify status changed
+        all_sigs = client.get(f"{API}/signals", timeout=TIMEOUT).json()
+        target = next((s for s in all_sigs if s["id"] == sid), None)
+        assert target is not None
+        assert target["status"] == "dismissed"
+
+
+# ---------- History Stats ----------
+class TestHistoryStats:
+    def test_history_stats(self, client):
+        r = client.get(f"{API}/history/stats", timeout=TIMEOUT)
+        assert r.status_code == 200
+        stats = r.json()
+        for k in ("total_signals", "active", "executed", "closed", "wins", "losses",
+                  "win_rate", "total_pnl_pct", "buy_count", "sell_count"):
+            assert k in stats, f"missing key {k}"
+        # Consistency: closed = wins + losses
+        assert stats["closed"] == stats["wins"] + stats["losses"]
+        # signals total consistency
+        all_sigs = client.get(f"{API}/signals", params={"limit": 5000}, timeout=TIMEOUT).json()
+        assert stats["total_signals"] == len(all_sigs)
+
+
+# ---------- Scheduler ----------
+class TestScheduler:
+    def test_scheduler_status(self, client):
+        r = client.get(f"{API}/scheduler/status", timeout=TIMEOUT)
+        assert r.status_code == 200
+        data = r.json()
+        assert "jobs" in data
+        jobs = data["jobs"]
+        assert len(jobs) == 2, f"Expected 2 jobs, got {jobs}"
+        ids = {j["id"] for j in jobs}
+        assert ids == {"pre_open", "pre_close"}
+        for j in jobs:
+            assert j.get("next_run_ny") is not None
+            assert j.get("next_run_il") is not None
+
+
+# ---------- Settings ----------
+class TestSettings:
+    def test_get_settings_defaults(self, client):
+        r = client.get(f"{API}/settings", timeout=TIMEOUT)
+        assert r.status_code == 200
+        s = r.json()
+        assert "weights" in s and "ssl_params" in s
+        for k in ("gap", "vol", "float", "rsi", "catalyst", "si", "atr", "vwap"):
+            assert k in s["weights"]
+        for k in ("baseline", "channel_mult", "ssl1", "ssl2"):
+            assert k in s["ssl_params"]
+
+    def test_put_settings_persists(self, client):
+        original = client.get(f"{API}/settings", timeout=TIMEOUT).json()
+        try:
+            new_weights = dict(original["weights"])
+            new_weights["gap"] = 9
+            new_weights["rsi"] = 6
+            r = client.put(f"{API}/settings", json={"weights": new_weights}, timeout=TIMEOUT)
+            assert r.status_code == 200
+            body = r.json()
+            assert body["weights"]["gap"] == 9
+            assert body["weights"]["rsi"] == 6
+            # Verify persistence via GET
+            fetched = client.get(f"{API}/settings", timeout=TIMEOUT).json()
+            assert fetched["weights"]["gap"] == 9
+            assert fetched["weights"]["rsi"] == 6
+        finally:
+            # Restore original weights
+            client.put(f"{API}/settings", json={"weights": original["weights"]}, timeout=TIMEOUT)

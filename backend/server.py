@@ -1,72 +1,342 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 import os
+import asyncio
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field
+from typing import Optional
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+import pytz
 
+from engine import scan_ticker_sync, fetch_quotes_sync, fetch_price_sync, validate_ticker_sync
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+NY = pytz.timezone("America/New_York")
+IL = pytz.timezone("Asia/Jerusalem")
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+DEFAULT_WATCHLIST = ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "AMD", "NFLX", "PLTR", "COIN", "INTC"]
 
-# Add your routes to the router instead of directly to app
+DEFAULT_SETTINGS = {
+    "id": "global",
+    "weights": {"gap": 8, "vol": 7, "float": 5, "rsi": 5, "catalyst": 6, "si": 5, "atr": 4, "vwap": 3},
+    "ssl_params": {
+        "baseline": 60, "channel_mult": 0.2, "ssl1": 10, "ssl2": 5,
+        "cont_atr": 0.9, "exit_len": 15, "atr_period": 14, "atr_mult": 1.0,
+        "jma_phase": 3, "cooldown_bars": 3,
+    },
+    "min_score_alert": 0,
+    "signal_lookback_bars": 6,
+}
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+class TickerAdd(BaseModel):
+    ticker: str
+
+
+class SettingsUpdate(BaseModel):
+    weights: Optional[dict] = None
+    ssl_params: Optional[dict] = None
+    min_score_alert: Optional[float] = None
+    signal_lookback_bars: Optional[int] = None
+
+
+class CloseSignal(BaseModel):
+    price: Optional[float] = None
+
+
+async def get_settings():
+    doc = await db.settings.find_one({"id": "global"}, {"_id": 0})
+    if not doc:
+        await db.settings.insert_one(dict(DEFAULT_SETTINGS))
+        return dict(DEFAULT_SETTINGS)
+    merged = dict(DEFAULT_SETTINGS)
+    merged.update(doc)
+    return merged
+
+
+async def get_watchlist_tickers():
+    docs = await db.watchlist.find({}, {"_id": 0}).to_list(500)
+    return [d["ticker"] for d in docs]
+
+
+async def run_scan(scan_type="manual"):
+    settings = await get_settings()
+    tickers = await get_watchlist_tickers()
+    if not tickers:
+        return {"scanned": 0, "new_signals": [], "results": []}
+    loop = asyncio.get_event_loop()
+    results = []
+    new_signals = []
+    sem = asyncio.Semaphore(4)
+
+    async def scan_one(tk):
+        async with sem:
+            try:
+                return await loop.run_in_executor(
+                    None, scan_ticker_sync, tk, settings["ssl_params"], settings["weights"],
+                    settings.get("signal_lookback_bars", 6))
+            except Exception as e:
+                logger.warning(f"scan failed {tk}: {e}")
+                return None
+
+    scan_results = await asyncio.gather(*[scan_one(t) for t in tickers])
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=4)).isoformat()
+    for r in scan_results:
+        if not r:
+            continue
+        results.append(r)
+        sig = r.get("signal")
+        if sig and r["score"] >= settings.get("min_score_alert", 0):
+            dup = await db.signals.find_one({
+                "ticker": r["ticker"], "type": sig["type"], "status": "active",
+                "created_at": {"$gte": cutoff},
+            })
+            if dup:
+                continue
+            doc = {
+                "id": str(uuid.uuid4()),
+                "ticker": r["ticker"],
+                "type": sig["type"],
+                "tier": sig["tier"],
+                "price": r["price"],
+                "reason": sig["reason"],
+                "score": r["score"],
+                "rsi": r["rsi"],
+                "gap_pct": r["gap_pct"],
+                "vol_ratio": r["vol_ratio"],
+                "atr_pct": r["atr_pct"],
+                "above_vwap": r["above_vwap"],
+                "bar_time": sig["bar_time"],
+                "scan_type": scan_type,
+                "status": "active",
+                "created_at": now_iso(),
+            }
+            await db.signals.insert_one(dict(doc))
+            new_signals.append(doc)
+    scan_doc = {
+        "id": str(uuid.uuid4()),
+        "scan_type": scan_type,
+        "scanned": len(results),
+        "new_signals": len(new_signals),
+        "results": results,
+        "created_at": now_iso(),
+    }
+    await db.scans.insert_one(dict(scan_doc))
+    logger.info(f"scan done ({scan_type}): {len(results)} tickers, {len(new_signals)} new signals")
+    return {"scanned": len(results), "new_signals": new_signals, "results": results}
+
+
+scheduler = AsyncIOScheduler(timezone=NY)
+
+
+async def scheduled_pre_open():
+    await run_scan("pre_open")
+
+
+async def scheduled_pre_close():
+    await run_scan("pre_close")
+
+
+@app.on_event("startup")
+async def startup():
+    tickers = await get_watchlist_tickers()
+    if not tickers:
+        for t in DEFAULT_WATCHLIST:
+            await db.watchlist.insert_one({"id": str(uuid.uuid4()), "ticker": t, "added_at": now_iso()})
+    await get_settings()
+    scheduler.add_job(scheduled_pre_open, CronTrigger(day_of_week="mon-fri", hour=9, minute=0, timezone=NY), id="pre_open")
+    scheduler.add_job(scheduled_pre_close, CronTrigger(day_of_week="mon-fri", hour=15, minute=30, timezone=NY), id="pre_close")
+    scheduler.start()
+
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Trading Signals API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.get("/watchlist")
+async def list_watchlist():
+    return await db.watchlist.find({}, {"_id": 0}).sort("ticker", 1).to_list(500)
 
-# Include the router in the main app
+
+@api_router.post("/watchlist")
+async def add_watchlist(body: TickerAdd):
+    ticker = body.ticker.strip().upper()
+    if not ticker:
+        raise HTTPException(400, "טיקר ריק")
+    existing = await db.watchlist.find_one({"ticker": ticker})
+    if existing:
+        raise HTTPException(409, f"{ticker} כבר ברשימת המעקב")
+    loop = asyncio.get_event_loop()
+    valid = await loop.run_in_executor(None, validate_ticker_sync, ticker)
+    if not valid:
+        raise HTTPException(404, f"לא נמצאו נתונים עבור {ticker}")
+    doc = {"id": str(uuid.uuid4()), "ticker": ticker, "added_at": now_iso()}
+    await db.watchlist.insert_one(dict(doc))
+    return doc
+
+
+@api_router.delete("/watchlist/{ticker}")
+async def remove_watchlist(ticker: str):
+    res = await db.watchlist.delete_one({"ticker": ticker.upper()})
+    if res.deleted_count == 0:
+        raise HTTPException(404, "לא נמצא")
+    return {"ok": True}
+
+
+@api_router.get("/stocks")
+async def stocks():
+    tickers = await get_watchlist_tickers()
+    if not tickers:
+        return []
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, fetch_quotes_sync, tickers)
+
+
+@api_router.post("/scan")
+async def manual_scan():
+    return await run_scan("manual")
+
+
+@api_router.get("/scan/latest")
+async def latest_scan():
+    doc = await db.scans.find_one({}, {"_id": 0}, sort=[("created_at", -1)])
+    return doc or {}
+
+
+@api_router.get("/signals")
+async def list_signals(status: Optional[str] = None, ticker: Optional[str] = None,
+                       type: Optional[str] = None, limit: int = 200):
+    q = {}
+    if status:
+        q["status"] = status
+    if ticker:
+        q["ticker"] = ticker.upper()
+    if type:
+        q["type"] = type
+    return await db.signals.find(q, {"_id": 0}).sort("created_at", -1).to_list(limit)
+
+
+@api_router.post("/signals/{signal_id}/execute")
+async def execute_signal(signal_id: str):
+    sig = await db.signals.find_one({"id": signal_id}, {"_id": 0})
+    if not sig:
+        raise HTTPException(404, "איתות לא נמצא")
+    if sig["status"] != "active":
+        raise HTTPException(400, "האיתות כבר טופל")
+    loop = asyncio.get_event_loop()
+    price = await loop.run_in_executor(None, fetch_price_sync, sig["ticker"])
+    price = price or sig["price"]
+    await db.signals.update_one({"id": signal_id}, {"$set": {
+        "status": "executed", "executed_price": price, "executed_at": now_iso()}})
+    return await db.signals.find_one({"id": signal_id}, {"_id": 0})
+
+
+@api_router.post("/signals/{signal_id}/close")
+async def close_signal(signal_id: str, body: CloseSignal = CloseSignal()):
+    sig = await db.signals.find_one({"id": signal_id}, {"_id": 0})
+    if not sig:
+        raise HTTPException(404, "איתות לא נמצא")
+    if sig["status"] != "executed":
+        raise HTTPException(400, "ניתן לסגור רק איתות שבוצע")
+    price = body.price
+    if price is None:
+        loop = asyncio.get_event_loop()
+        price = await loop.run_in_executor(None, fetch_price_sync, sig["ticker"])
+    price = price or sig["price"]
+    entry = sig.get("executed_price") or sig["price"]
+    direction = 1 if sig["type"] == "buy" else -1
+    pnl_pct = round((price - entry) / entry * 100 * direction, 2) if entry else 0
+    await db.signals.update_one({"id": signal_id}, {"$set": {
+        "status": "closed", "closed_price": price, "closed_at": now_iso(),
+        "pnl_pct": pnl_pct, "result": "win" if pnl_pct > 0 else "loss"}})
+    return await db.signals.find_one({"id": signal_id}, {"_id": 0})
+
+
+@api_router.post("/signals/{signal_id}/dismiss")
+async def dismiss_signal(signal_id: str):
+    res = await db.signals.update_one({"id": signal_id, "status": "active"}, {"$set": {
+        "status": "dismissed", "dismissed_at": now_iso()}})
+    if res.matched_count == 0:
+        raise HTTPException(404, "איתות פעיל לא נמצא")
+    return {"ok": True}
+
+
+@api_router.get("/history/stats")
+async def history_stats():
+    all_sigs = await db.signals.find({}, {"_id": 0}).to_list(5000)
+    closed = [s for s in all_sigs if s["status"] == "closed"]
+    wins = [s for s in closed if s.get("result") == "win"]
+    total_pnl = round(sum(s.get("pnl_pct", 0) for s in closed), 2)
+    return {
+        "total_signals": len(all_sigs),
+        "active": len([s for s in all_sigs if s["status"] == "active"]),
+        "executed": len([s for s in all_sigs if s["status"] == "executed"]),
+        "closed": len(closed),
+        "wins": len(wins),
+        "losses": len(closed) - len(wins),
+        "win_rate": round(len(wins) / len(closed) * 100, 1) if closed else 0,
+        "total_pnl_pct": total_pnl,
+        "avg_pnl_pct": round(total_pnl / len(closed), 2) if closed else 0,
+        "buy_count": len([s for s in all_sigs if s["type"] == "buy"]),
+        "sell_count": len([s for s in all_sigs if s["type"] == "sell"]),
+        "strong_count": len([s for s in all_sigs if s["tier"] == "strong"]),
+    }
+
+
+@api_router.get("/scheduler/status")
+async def scheduler_status():
+    jobs = []
+    now_ny = datetime.now(NY)
+    for job in scheduler.get_jobs():
+        nrt = job.next_run_time
+        jobs.append({
+            "id": job.id,
+            "next_run_ny": nrt.astimezone(NY).isoformat() if nrt else None,
+            "next_run_il": nrt.astimezone(IL).isoformat() if nrt else None,
+        })
+    market_open = now_ny.replace(hour=9, minute=30, second=0, microsecond=0)
+    market_close = now_ny.replace(hour=16, minute=0, second=0, microsecond=0)
+    is_open = now_ny.weekday() < 5 and market_open <= now_ny < market_close
+    last_scan = await db.scans.find_one({}, {"_id": 0, "results": 0}, sort=[("created_at", -1)])
+    return {"jobs": jobs, "market_open": is_open, "ny_time": now_ny.isoformat(), "last_scan": last_scan}
+
+
+@api_router.get("/settings")
+async def read_settings():
+    return await get_settings()
+
+
+@api_router.put("/settings")
+async def update_settings(body: SettingsUpdate):
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    if updates:
+        await db.settings.update_one({"id": "global"}, {"$set": updates}, upsert=True)
+    return await get_settings()
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -77,13 +347,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
+    scheduler.shutdown(wait=False)
     client.close()
