@@ -1,0 +1,143 @@
+{
+  "theme": {
+    "mode": "dark",
+    "description": "High-density, professional stock trading dashboard with a modern dark terminal aesthetic, tailored for Hebrew RTL users. Deep space black background with precision amber accents and high-visibility neon green/red trading indicators."
+  },
+  "typography": {
+    "primary_font": "Heebo",
+    "secondary_font": "IBM Plex Mono",
+    "usage": {
+      "Heebo": "Used for all UI text, headings, labels, and descriptions in Hebrew. Provides clean, modern geometric legibility for RTL.",
+      "IBM Plex Mono": "CRITICAL: Used EXCLUSIVELY for all numbers, data points, tickers, prices, percentages, code settings, and timestamps. Monospace is non-negotiable for trading platforms to ensure vertical alignment of digits."
+    },
+    "scale": {
+      "H1": "text-3xl font-black tracking-tight",
+      "H2": "text-2xl font-bold tracking-tight",
+      "H3": "text-xl font-bold",
+      "H4": "text-lg font-semibold",
+      "Body": "text-sm",
+      "Micro": "text-xs font-mono uppercase tracking-[0.1em]"
+    },
+    "guidelines": [
+      "Text MUST be right-aligned by default in all containers to respect RTL.",
+      "Never center-align large blocks of text.",
+      "Use tabular-nums class for all data grids and tables.",
+      "Keep line-height tight (leading-tight) for data rows, relaxed for descriptions."
+    ]
+  },
+  "colors": {
+    "backgrounds": {
+      "app_bg": "#0A0C0F",
+      "panel_bg": "#12161C",
+      "panel_hover": "#1A1F26"
+    },
+    "accents": {
+      "primary": "#FFB000",
+      "buy_green": "#00D9A3",
+      "sell_red": "#FF5C5C"
+    },
+    "text": {
+      "primary": "#F3F4F6",
+      "secondary": "#9CA3AF",
+      "muted": "#4B5563",
+      "inverted": "#0A0C0F"
+    },
+    "borders": {
+      "default": "#272A30",
+      "focus": "#FFB000"
+    },
+    "guidelines": [
+      "Avoid completely transparent backgrounds on overlays. Always use solid or heavily blurred backdrops.",
+      "Use 10% opacity fills of the accent colors for 'weak' signals (e.g., bg-[#00D9A3]/10 text-[#00D9A3]).",
+      "Never use pure white (#FFFFFF), use #F3F4F6 instead."
+    ]
+  },
+  "layouts": {
+    "direction": "rtl",
+    "strategy": "High Density Grid (For Dashboards / Analytics)",
+    "rules": [
+      "CRITICAL: Set <html dir='rtl'> in public/index.html.",
+      "Use Tailwind logical properties: ps, pe, ms, me, text-start, text-end, border-s, border-e instead of pl, pr, ml, mr, text-left, text-right, border-l, border-r.",
+      "Place navigation and logo on the RIGHT side.",
+      "Charts and timelines MUST remain LTR (Left-to-Right). Ensure charting libraries are forced to LTR (dir='ltr').",
+      "Grid gaps should be tight (gap-4 or gap-2) to maximize data density.",
+      "Every pixel must be utilized. Use h-full on children to ensure they stretch to match their neighbors. No jagged bottoms."
+    ]
+  },
+  "components": {
+    "panels_and_cards": {
+      "style": "Technical/Terminal Grid Borders. Use sharp edges or max 4px radius (rounded-sm). Use solid #12161C background with a subtle #272A30 border."
+    },
+    "buttons": {
+      "style": "Rectangular, sharp, high-contrast. Use #FFB000 for primary actions (with black text #0A0C0F), subtle #272A30 for secondary."
+    },
+    "stock_cards": {
+      "features": "Include mini sparkline (Recharts), ticker symbol (IBM Plex Mono LTR), current price, and 24h change. Header layout: Ticker (left in its internal block), Price (right in its block) - respect the LTR nature of numbers/symbols."
+    },
+    "data_tables": {
+      "style": "Row height 36-40px max (dense). Left-align numbers, Right-align Hebrew text. Highlight rows mildly on hover (#1A1F26)."
+    },
+    "badges": {
+      "style": "Used for signal strength. Strong: Solid color (Green/Red). Medium: Outline + 20% bg tint. Weak: Text color only on dark panel."
+    }
+  },
+  "visual_enhancers": {
+    "borders": "Expose the skeleton. Use Grid Borders (border-collapse style) for scanner tables.",
+    "glow": "Minimal. Add subtle drop-shadow-[0_0_8px_rgba(255,176,0,0.3)] ONLY to critical actionable alerts.",
+    "textures": "Include a very faint SVG noise overlay or pure flat #0A0C0F to kill digital flatness."
+  },
+  "motion": {
+    "micro_interactions": [
+      "Hover states must instantly change border or background colors.",
+      "Price updates must briefly flash a green or red background (100ms fade-in, 1000ms fade-out) based on tick direction.",
+      "Use framer-motion for smooth list reordering when watchlist items change ranks."
+    ]
+  },
+  "accessibility": {
+    "contrast": "Ensure 4.5:1 minimum on all text. Use #F3F4F6 on #12161C (passes easily).",
+    "testing": "All interactive elements, rows, and buttons MUST include a `data-testid` attribute (e.g., `data-testid='buy-signal-AAPL'`).",
+    "aria": "Use aria-live='polite' for the signal feed updates."
+  },
+  "media": {
+    "icons_library": "lucide-react",
+    "icon_usage": "Prefer sharp, technical icons. Mirror directional icons (e.g., back arrows must point right in Hebrew).",
+    "images": [
+      {
+        "url": "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzR8MHwxfHNlYXJjaHwxfHxkYXJrJTIwYWJzdHJhY3QlMjBmaW5hbmNlJTIwY2hhcnR8ZW58MHx8fHwxNzgzODEwMzgwfDA&ixlib=rb-4.1.0&q=85",
+        "description": "Dark abstract finance chart",
+        "usage": "Use as a very low-opacity (5-10%) background for the 'Empty Watchlist' or 'No Active Signals' state to avoid a completely dead screen."
+      }
+    ]
+  },
+  "third_party_libraries": [
+    {
+      "name": "recharts",
+      "usage": "For sparklines and algorithm performance charts. CRITICAL: Force standard LTR direction on charts."
+    },
+    {
+      "name": "framer-motion",
+      "usage": "For layout animations and ticker flash effects."
+    },
+    {
+      "name": "sonner",
+      "usage": "For toast notifications (e.g., 'New Strong Buy Signal'). Customize toast background to #12161C."
+    }
+  ],
+  "instructions_to_main_agent": [
+    "Install required fonts: Add Heebo and IBM Plex Mono from Google Fonts.",
+    "Update tailwind.config.js to include specific colors (app_bg, panel_bg, primary, buy_green, sell_red).",
+    "CRITICAL: Apply <html dir='rtl'> in index.html and ensure the layout correctly flows right-to-left.",
+    "Replace ALL absolute directional padding/margin classes in Tailwind with logical equivalents (e.g., ps-4, pe-4, ms-4, me-4, border-s).",
+    "Build Shadcn components in raw JS/JSX (.js/.jsx), NOT TS (.tsx). Drop any typescript typing if you copy from shadcn docs.",
+    "Do not use generic Shadcn Card layouts if they clash with the dense terminal style. Opt for raw div grid panels with 1px border (#272A30) and 0px-4px radius.",
+    "Implement the layout with a sticky right sidebar for navigation/controls, and a main area for scanner/watchlist."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "You tend to converge toward generic outputs. Break the mold. Make the dashboard feel like a high-end algorithmic terminal, not a generic SaaS app.",
+    "NEVER use generic AI emojis.",
+    "Apply `data-testid` to everything.",
+    "Never use `transition: all`. Target specific properties.",
+    "Don't center-align text in dashboards. Right-align Hebrew text, left-align numbers/English tickers.",
+    "Use layered z-index depths but stick to solid 1px borders instead of soft shadows for this technical archetype."
+  ]
+}
