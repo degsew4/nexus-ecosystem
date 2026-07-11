@@ -1,18 +1,22 @@
 import { AreaChart, Area, ResponsiveContainer, YAxis } from "recharts";
 import { X } from "lucide-react";
 
-export const StockCard = ({ stock, onRemove }) => {
+export const StockCard = ({ stock, onRemove, onOpen }) => {
   const up = stock.change_pct >= 0;
   const color = up ? "#00D9A3" : "#FF5C5C";
   const data = (stock.sparkline || []).map((v, i) => ({ i, v }));
   return (
     <div
       data-testid={`stock-card-${stock.ticker}`}
-      className="panel p-3 group relative hover:bg-[#1A1F26] transition-colors"
+      onClick={() => onOpen && onOpen(stock.ticker)}
+      className="panel p-3 group relative hover:bg-[#1A1F26] hover:border-[#8A6410] transition-colors cursor-pointer"
     >
       <button
         data-testid={`remove-ticker-${stock.ticker}`}
-        onClick={() => onRemove(stock.ticker)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove(stock.ticker);
+        }}
         className="absolute top-2 start-2 text-[#5B6470] hover:text-[#FF5C5C] opacity-0 group-hover:opacity-100 transition-opacity"
         aria-label={`הסר ${stock.ticker}`}
       >

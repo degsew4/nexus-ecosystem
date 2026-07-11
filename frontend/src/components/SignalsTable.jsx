@@ -1,4 +1,5 @@
 import { TIER_LABELS, TYPE_LABELS, STATUS_LABELS, SCAN_LABELS } from "@/lib/api";
+import { Link } from "react-router-dom";
 import { ArrowUp, ArrowDown, Check, XCircle, Ban } from "lucide-react";
 
 export const TypeBadge = ({ type }) => (
@@ -61,7 +62,15 @@ export const SignalsTable = ({ signals, onExecute, onClose, onDismiss, showActio
             data-testid={`signal-row-${s.ticker}-${s.type}`}
             className="border-b border-[#272A30]/60 hover:bg-[#1A1F26] transition-colors row-in"
           >
-            <td className="py-2 px-3 mono font-bold" dir="ltr">{s.ticker}</td>
+            <td className="py-2 px-3 mono font-bold" dir="ltr">
+              <Link
+                to={`/chart/${s.ticker}`}
+                data-testid={`ticker-link-${s.id}`}
+                className="hover:text-[#FFB000] underline decoration-[#272A30] underline-offset-4 transition-colors"
+              >
+                {s.ticker}
+              </Link>
+            </td>
             <td className="py-2 px-3"><TypeBadge type={s.type} /></td>
             <td className="py-2 px-3"><TierBadge tier={s.tier} /></td>
             <td className="py-2 px-3 mono" dir="ltr">${s.price?.toFixed(2)}</td>

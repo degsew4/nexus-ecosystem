@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 import pytz
 
-from engine import scan_ticker_sync, fetch_quotes_sync, fetch_price_sync, validate_ticker_sync
+from engine import scan_ticker_sync, fetch_quotes_sync, fetch_price_sync, validate_ticker_sync, fetch_chart_sync
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -213,6 +213,17 @@ async def stocks():
         return []
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, fetch_quotes_sync, tickers)
+
+
+@api_router.get("/chart/{ticker}")
+async def chart_data(ticker: str, bars: int = 400):
+    settings = await get_settings()
+    loop = asyncio.get_event_loop()
+    data = await loop.run_in_executor(
+        None, fetch_chart_sync, ticker.upper(), settings["ssl_params"], min(max(bars, 50), 1000))
+    if not data:
+        raise HTTPException(404, f"לא נמצאו נתונים עבור {ticker.upper()}")
+    return data
 
 
 @api_router.post("/scan")

@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { RefreshCw, Plus, Search } from "lucide-react";
-import { api } from "@/lib/api";
+import { RefreshCw, Plus, Search, Volume2, VolumeX } from "lucide-react";
+import { api, TYPE_LABELS } from "@/lib/api";
+import { playSignalSound, unlockAudio } from "@/lib/sound";
 import { StockCard } from "@/components/StockCard";
 import { SignalsTable } from "@/components/SignalsTable";
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [stocks, setStocks] = useState([]);
   const [signals, setSignals] = useState([]);
   const [stocksLoading, setStocksLoading] = useState(true);
@@ -14,14 +17,47 @@ export default function Dashboard() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [tierFilter, setTierFilter] = useState("");
+  const [soundOn, setSoundOn] = useState(() => localStorage.getItem("sound_on") !== "0");
+  const soundOnRef = useRef(soundOn);
+  const seenIdsRef = useRef(null);
 
   const loadStocks = useCallback(() => {
     api.stocks().then((d) => { setStocks(d); setStocksLoading(false); }).catch(() => setStocksLoading(false));
   }, []);
 
   const loadSignals = useCallback(() => {
-    api.signals().then((d) => setSignals(d.filter((s) => s.status === "active" || s.status === "executed"))).catch(() => {});
+    api.signals()
+      .then((d) => {
+        if (seenIdsRef.current) {
+          const fresh = d.filter((s) => s.status === "active" && !seenIdsRef.current.has(s.id));
+          fresh.forEach((s) => {
+            toast(`${s.type === "buy" ? "▲" : "▼"} איתות ${TYPE_LABELS[s.type]} חדש: ${s.ticker} - $${s.price}`, {
+              style: {
+                background: s.type === "buy" ? "#00D9A3" : "#FF5C5C",
+                color: s.type === "buy" ? "#04342C" : "#4A1B0C",
+                border: "none",
+                fontWeight: 700,
+              },
+            });
+            if (soundOnRef.current) playSignalSound(s.type);
+          });
+        }
+        seenIdsRef.current = new Set(d.map((s) => s.id));
+        setSignals(d.filter((s) => s.status === "active" || s.status === "executed"));
+      })
+      .catch(() => {});
   }, []);
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    soundOnRef.current = next;
+    localStorage.setItem("sound_on", next ? "1" : "0");
+    if (next) {
+      unlockAudio();
+      playSignalSound("buy");
+    }
+  };
 
   useEffect(() => {
     loadStocks();
@@ -97,15 +133,27 @@ export default function Dashboard() {
             סריקה אוטומטית 30 דקות לפני פתיחת המסחר (16:00 IL) ולפני סגירה (22:30 IL)
           </p>
         </div>
-        <button
-          data-testid="manual-scan-btn"
-          onClick={runScan}
-          disabled={scanning}
-          className="flex items-center gap-2 bg-[#FFB000] text-[#0A0C0F] font-bold text-sm px-4 py-2 rounded-sm hover:bg-[#FFC233] disabled:opacity-60 transition-colors"
-        >
-          <RefreshCw size={15} className={scanning ? "animate-spin" : ""} />
-          {scanning ? "סורק..." : "סרוק עכשיו"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            data-testid="sound-toggle"
+            onClick={toggleSound}
+            title={soundOn ? "כבה צליל התראות" : "הפעל צליל התראות"}
+            className={`flex items-center justify-center w-9 h-9 rounded-sm border transition-colors ${
+              soundOn ? "border-[#8A6410] text-[#FFB000]" : "border-[#272A30] text-[#5B6470] hover:text-[#9CA3AF]"
+            }`}
+          >
+            {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          </button>
+          <button
+            data-testid="manual-scan-btn"
+            onClick={runScan}
+            disabled={scanning}
+            className="flex items-center gap-2 bg-[#FFB000] text-[#0A0C0F] font-bold text-sm px-4 py-2 rounded-sm hover:bg-[#FFC233] disabled:opacity-60 transition-colors"
+          >
+            <RefreshCw size={15} className={scanning ? "animate-spin" : ""} />
+            {scanning ? "סורק..." : "סרוק עכשיו"}
+          </button>
+        </div>
       </div>
 
       <section>
@@ -143,7 +191,7 @@ export default function Dashboard() {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
             {stocks.map((s) => (
-              <StockCard key={s.ticker} stock={s} onRemove={removeTicker} />
+              <StockCard key={s.ticker} stock={s} onRemove={removeTicker} onOpen={(t) => navigate(`/chart/${t}`)} />
             ))}
           </div>
         )}

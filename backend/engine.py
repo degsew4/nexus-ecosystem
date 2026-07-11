@@ -1,7 +1,7 @@
 import time
 import logging
 import yfinance as yf
-from indicators import to_heikin_ashi, compute_ssl_signals, compute_scanner_score, rsi, atr
+from indicators import to_heikin_ashi, compute_ssl_signals, compute_ssl_series, compute_scanner_score, rsi, atr
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +129,39 @@ def scan_ticker_sync(ticker, ssl_params, weights, lookback_bars=6):
             "reason": REASONS[(found[0][0], found[0][1])],
         },
     }
+
+def fetch_chart_sync(ticker, ssl_params, max_bars=400):
+    t = yf.Ticker(ticker)
+    df = t.history(period="5d", interval="5m")
+    if df.empty:
+        return None
+    raw = _df_to_candles(df)
+    if len(raw) < 25:
+        return None
+    ha = to_heikin_ashi(raw)
+    series = compute_ssl_series(ha, ssl_params)
+    start = max(0, len(ha) - max_bars)
+
+    def clean(arr):
+        return [None if v != v else round(v, 4) for v in arr[start:]]
+
+    candles = [
+        {"time": c["time"], "open": round(c["open"], 4), "high": round(c["high"], 4),
+         "low": round(c["low"], 4), "close": round(c["close"], 4)}
+        for c in ha[start:]
+    ]
+    sigs = [
+        {"index": i - start, "type": s[0], "tier": s[1], "time": ha[i]["time"], "price": round(ha[i]["close"], 4)}
+        for i, s in enumerate(series["signals"]) if s and i >= start
+    ]
+    return {
+        "ticker": ticker,
+        "candles": candles,
+        "series": {k: clean(series[k]) for k in
+                   ["baseline", "baseline_upper", "baseline_lower", "ssl_up", "ssl_down", "ssl2_up", "ssl2_down", "exit_line"]},
+        "signals": sigs,
+    }
+
 
 def fetch_price_sync(ticker):
     t = yf.Ticker(ticker)

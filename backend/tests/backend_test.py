@@ -130,7 +130,7 @@ class TestScanAndSignals:
         body = r.json()
         assert body["status"] == "closed"
         assert "pnl_pct" in body
-        assert body.get("result") in ("win", "loss")
+        assert body.get("result") in ("win", "loss", "breakeven")
 
     def test_close_non_executed_returns_400(self, client):
         # Find any active or dismissed signal (not executed)
@@ -170,8 +170,9 @@ class TestHistoryStats:
         for k in ("total_signals", "active", "executed", "closed", "wins", "losses",
                   "win_rate", "total_pnl_pct", "buy_count", "sell_count"):
             assert k in stats, f"missing key {k}"
-        # Consistency: closed = wins + losses
-        assert stats["closed"] == stats["wins"] + stats["losses"]
+        # Consistency: closed = wins + losses + breakevens (breakeven excluded from wins/losses)
+        breakevens = stats.get("closed", 0) - stats["wins"] - stats["losses"]
+        assert breakevens >= 0, f"wins+losses > closed: {stats}"
         # signals total consistency
         all_sigs = client.get(f"{API}/signals", params={"limit": 5000}, timeout=TIMEOUT).json()
         assert stats["total_signals"] == len(all_sigs)
@@ -191,6 +192,59 @@ class TestScheduler:
         for j in jobs:
             assert j.get("next_run_ny") is not None
             assert j.get("next_run_il") is not None
+
+
+# ---------- Chart endpoint (iteration 2) ----------
+class TestChart:
+    def test_chart_nvda_full_response(self, client):
+        r = client.get(f"{API}/chart/NVDA", timeout=TIMEOUT)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        # top-level keys
+        for k in ("candles", "series", "signals"):
+            assert k in data, f"missing key {k}"
+        candles = data["candles"]
+        assert isinstance(candles, list)
+        assert len(candles) > 0, "no candles returned"
+        # candle schema
+        for req in ("time", "open", "high", "low", "close"):
+            assert req in candles[0], f"missing candle field {req}"
+        # series schema - 8 arrays same length as candles
+        required_series = [
+            "baseline", "baseline_upper", "baseline_lower",
+            "ssl_up", "ssl_down", "ssl2_up", "ssl2_down", "exit_line",
+        ]
+        n = len(candles)
+        for key in required_series:
+            assert key in data["series"], f"missing series {key}"
+            arr = data["series"][key]
+            assert isinstance(arr, list)
+            assert len(arr) == n, f"series {key} length {len(arr)} != candles {n}"
+        # No NaN literal strings (should be nulls JSON)
+        raw_text = r.text
+        assert "NaN" not in raw_text, "series contains NaN (should be null)"
+        # signals list
+        sigs = data["signals"]
+        assert isinstance(sigs, list)
+        if sigs:
+            for req in ("index", "type", "tier", "time", "price"):
+                assert req in sigs[0], f"missing signal field {req}"
+            assert 0 <= sigs[0]["index"] < n
+            assert sigs[0]["type"] in ("buy", "sell")
+            assert sigs[0]["tier"] in ("weak", "med", "strong")
+
+    def test_chart_aapl_bars_param(self, client):
+        r = client.get(f"{API}/chart/AAPL", params={"bars": 100}, timeout=TIMEOUT)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert len(data["candles"]) <= 100, f"expected <= 100 candles, got {len(data['candles'])}"
+        # series length consistent
+        n = len(data["candles"])
+        assert len(data["series"]["baseline"]) == n
+
+    def test_chart_invalid_ticker_404(self, client):
+        r = client.get(f"{API}/chart/INVALIDZZ9", timeout=TIMEOUT)
+        assert r.status_code == 404, f"expected 404 got {r.status_code}: {r.text}"
 
 
 # ---------- Settings ----------

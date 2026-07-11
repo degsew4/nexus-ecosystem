@@ -91,12 +91,16 @@ def to_heikin_ashi(raw):
         ha.append({"time": c.get("time"), "open": ha_open, "high": ha_high, "low": ha_low, "close": ha_close})
     return ha
 
-def compute_ssl_signals(ha, p):
+def compute_ssl_series(ha, p):
     closes = [c["close"] for c in ha]
     highs = [c["high"] for c in ha]
     lows = [c["low"] for c in ha]
     baseline = hma(closes, int(p["baseline"]))
     atr_arr = atr(ha, int(p["atr_period"]))
+    exit_line = hma(closes, int(p.get("exit_len", 15)))
+    ch = p.get("atr_mult", 1.0) * p.get("channel_mult", 0.2)
+    baseline_upper = [baseline[i] + atr_arr[i] * ch if not (math.isnan(baseline[i]) or math.isnan(atr_arr[i])) else float("nan") for i in range(len(ha))]
+    baseline_lower = [baseline[i] - atr_arr[i] * ch if not (math.isnan(baseline[i]) or math.isnan(atr_arr[i])) else float("nan") for i in range(len(ha))]
     sma_high = sma(highs, int(p["ssl1"]))
     sma_low = sma(lows, int(p["ssl1"]))
     ssl2_high = jma_approx(highs, int(p["ssl2"]), p.get("jma_phase", 3))
@@ -104,6 +108,8 @@ def compute_ssl_signals(ha, p):
     hlv = hlv2 = 0
     ssl_up = [float("nan")] * len(ha)
     ssl_down = [float("nan")] * len(ha)
+    ssl2_up = [float("nan")] * len(ha)
+    ssl2_down = [float("nan")] * len(ha)
     signals = [None] * len(ha)
     for i in range(len(ha)):
         if not math.isnan(sma_high[i]) and not math.isnan(sma_low[i]):
@@ -118,6 +124,8 @@ def compute_ssl_signals(ha, p):
                 hlv2 = 1
             elif closes[i] < ssl2_low[i]:
                 hlv2 = -1
+        ssl2_up[i] = ssl2_low[i] if hlv2 < 0 else ssl2_high[i]
+        ssl2_down[i] = ssl2_high[i] if hlv2 < 0 else ssl2_low[i]
         if i > 0 and not math.isnan(baseline[i]) and not math.isnan(baseline[i - 1]):
             baseline_up = closes[i - 1] <= baseline[i - 1] and closes[i] > baseline[i]
             baseline_down = closes[i - 1] >= baseline[i - 1] and closes[i] < baseline[i]
@@ -138,7 +146,14 @@ def compute_ssl_signals(ha, p):
                 signals[i] = ("buy", "weak")
             elif baseline_down:
                 signals[i] = ("sell", "weak")
-    return signals
+    return {
+        "baseline": baseline, "baseline_upper": baseline_upper, "baseline_lower": baseline_lower,
+        "ssl_up": ssl_up, "ssl_down": ssl_down, "ssl2_up": ssl2_up, "ssl2_down": ssl2_down,
+        "exit_line": exit_line, "signals": signals,
+    }
+
+def compute_ssl_signals(ha, p):
+    return compute_ssl_series(ha, p)["signals"]
 
 def compute_scanner_score(metrics, weights):
     gap_pct = metrics["gap_pct"]

@@ -7,6 +7,7 @@ export const api = {
   addTicker: (ticker) => axios.post(`${API}/watchlist`, { ticker }).then((r) => r.data),
   removeTicker: (ticker) => axios.delete(`${API}/watchlist/${ticker}`).then((r) => r.data),
   stocks: () => axios.get(`${API}/stocks`).then((r) => r.data),
+  chart: (ticker) => axios.get(`${API}/chart/${ticker}`).then((r) => r.data),
   scan: () => axios.post(`${API}/scan`).then((r) => r.data),
   signals: (params = {}) => axios.get(`${API}/signals`, { params }).then((r) => r.data),
   executeSignal: (id) => axios.post(`${API}/signals/${id}/execute`).then((r) => r.data),
