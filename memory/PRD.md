@@ -36,13 +36,18 @@
 - [x] גרף SSL Hybrid מלא לכל טיקר (/chart/:ticker): קנבס עם נרות Heikin-Ashi, Baseline+channel, SSL1/SSL2, Exit line, סימוני איתותים, פילטר עוצמה, רענון אוטומטי 60ש' - API: GET /api/chart/{ticker}?bars=N
 - [x] צליל התראה בדפדפן (WebAudio, כמו בקוד המקורי) על איתות חדש + toggle צליל נשמר ב-localStorage
 - [x] ניווט לגרף מכרטיס מניה ומטיקר בטבלת האיתותים
-- [x] בדיקות: 17/17 backend pytest + כל זרימות frontend עברו (iteration_1); 20/20 + כל זרימות הגרף/צליל (iteration_2)
+- [x] Backtest היסטורי (/backtest): GET /api/backtest?days&horizon&ticker - סימולציית כניסה באיתות ויציאה אחרי X נרות על היסטוריית 5 דק' (עד 59 יום), פילוח לפי עוצמה (חזק/בינוני/חלש) וכיוון, טבלה לפי מניה עם "עוצמה מנצחת", גרף עמודות
+- [x] Short Interest ופלואט אמיתיים מ-yfinance Ticker.info (shortPercentOfFloat, floatShares) במודל הניקוד, cache 12 שעות
+- [x] בדיקות: 17/17 (iter_1), 20/20 (iter_2), 24/24 (iter_3) - הכל עובר
 
 ## Backlog / Next
 - (בוטל ע"י המשתמש 2026-06: התראות Telegram - רק התראות בתוך המערכת)
-- P2: קטליזטור/Short Interest אמיתיים (דורש מקור נתונים)
-- P2: Backtest על היסטוריה + win rate לפי tier
+- P2: קטליזטור חדשותי אמיתי (דורש מקור חדשות)
+- P2: Backtest עם stop-loss/take-profit; cache SI ב-Mongo במקום זיכרון
 - P2: WebSocket/SSE במקום polling; Page Visibility API להפסקת polling בטאב מוסתר
+
+## Deployment
+- האפליקציה פרוסה בפרודקשן: https://market-pulse-pro-50.emergent.host (שינויים דורשים redeploy)
 
 ## Notes
 - אין auth. אין מפתחות API.

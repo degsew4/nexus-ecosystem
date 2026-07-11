@@ -56,6 +56,7 @@ export default function Backtest() {
       setResult(data);
       toast.success(`Backtest הושלם: ${data.overall.all.trades} עסקאות על ${data.tickers} מניות`);
     } catch (err) {
+      setResult(null);
       toast.error(err.response?.data?.detail || "ה-Backtest נכשל");
     } finally {
       setRunning(false);
