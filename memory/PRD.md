@@ -33,15 +33,16 @@
 - [x] מחזור חיים: פעיל → בוצע (מחיר כניסה) → סגור (P&L סימולטיבי, win/loss/breakeven) / בוטל
 - [x] היסטוריה: 8 מדדי סטטיסטיקה (win rate, P&L מצטבר וכו') + טבלה מלאה
 - [x] הגדרות: סליידרים למשקלים + פרמטרים SSL + ציון מינימלי + חלון איתות
-- [x] בדיקות: 17/17 backend pytest + כל זרימות frontend עברו (iteration_1)
+- [x] גרף SSL Hybrid מלא לכל טיקר (/chart/:ticker): קנבס עם נרות Heikin-Ashi, Baseline+channel, SSL1/SSL2, Exit line, סימוני איתותים, פילטר עוצמה, רענון אוטומטי 60ש' - API: GET /api/chart/{ticker}?bars=N
+- [x] צליל התראה בדפדפן (WebAudio, כמו בקוד המקורי) על איתות חדש + toggle צליל נשמר ב-localStorage
+- [x] ניווט לגרף מכרטיס מניה ומטיקר בטבלת האיתותים
+- [x] בדיקות: 17/17 backend pytest + כל זרימות frontend עברו (iteration_1); 20/20 + כל זרימות הגרף/צליל (iteration_2)
 
 ## Backlog / Next
 - P1: התראות Telegram/מייל על איתות חדש
-- P1: גרף SSL Hybrid מלא לטיקר (נרות + קווי אינדיקטור) בלחיצה על כרטיס מניה
-- P2: צליל התראה בדפדפן על איתות חדש (כמו בקוד המקורי)
 - P2: קטליזטור/Short Interest אמיתיים (דורש מקור נתונים)
 - P2: Backtest על היסטוריה + win rate לפי tier
-- P2: WebSocket/SSE במקום polling
+- P2: WebSocket/SSE במקום polling; Page Visibility API להפסקת polling בטאב מוסתר
 
 ## Notes
 - אין auth. אין מפתחות API.
