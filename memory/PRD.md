@@ -39,7 +39,7 @@
 - [x] בדיקות: 17/17 backend pytest + כל זרימות frontend עברו (iteration_1); 20/20 + כל זרימות הגרף/צליל (iteration_2)
 
 ## Backlog / Next
-- P1: התראות Telegram/מייל על איתות חדש
+- (בוטל ע"י המשתמש 2026-06: התראות Telegram - רק התראות בתוך המערכת)
 - P2: קטליזטור/Short Interest אמיתיים (דורש מקור נתונים)
 - P2: Backtest על היסטוריה + win rate לפי tier
 - P2: WebSocket/SSE במקום polling; Page Visibility API להפסקת polling בטאב מוסתר
