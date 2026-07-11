@@ -1,0 +1,49 @@
+# PRD - מערכת איתותי מסחר (Stock Trading Signals App)
+
+## Original Problem Statement
+מערכת איתותים לקנייה ומכירה של מניות שמפיקה התראות חצי שעה לפני פתיחת/סגירת המסחר, מבוססת על קוד קיים שהמשתמש סיפק (הודבק כטקסט - לא ZIP): סורק פרה-מרקט עם מודל ניקוד משוקלל + אינדיקטור SSL Hybrid (Heikin-Ashi, HMA Baseline, SSL1/SSL2, איתותים weak/med/strong) + סקריפט Python לניטור חי.
+
+## User Choices
+- מקור נתונים: yfinance (ללא מפתח)
+- התראות: רק בדשבורד (בלי Telegram/מייל בשלב זה)
+- ללא מערכת התחברות (מערכת אישית)
+- Watchlist ברירת מחדל: "הכל" → מומש כ-12 מניות פופולריות (AAPL, MSFT, NVDA, TSLA, AMZN, GOOGL, META, AMD, NFLX, PLTR, COIN, INTC) + הוספה חופשית מה-UI
+
+## Architecture
+- Backend: FastAPI + Motor (MongoDB) + APScheduler + yfinance
+  - `indicators.py` - פורט ישיר של המתמטיקה מהקוד המקורי (SMA/WMA/HMA/JMA approx/ATR/RSI, Heikin-Ashi, compute_ssl_signals, compute_scanner_score)
+  - `engine.py` - שליפת נתונים מ-yfinance (quotes + cache 60s, scan per ticker), סיבות איתות בעברית
+  - `server.py` - API + scheduler (cron 9:00 ו-15:30 America/New_York, ימים א-ו)
+- Frontend: React RTL עברית, dark terminal theme (#0A0C0F/#FFB000, Heebo + IBM Plex Mono), recharts sparklines, sonner toasts
+- Collections: watchlist, signals, settings (id=global), scans
+
+## API (all /api prefix)
+- watchlist: GET/POST/DELETE
+- GET /stocks (quotes + sparklines), POST /scan, GET /scan/latest
+- GET /signals (filters), POST /signals/{id}/execute|close|dismiss
+- GET /history/stats, GET /scheduler/status
+- GET/PUT /settings (weights + ssl_params + min_score_alert + signal_lookback_bars)
+
+## Implemented (2026-06)
+- [x] מנוע איתותים SSL Hybrid מלא (נרות 5 דק', 5 ימים) על כל ה-watchlist
+- [x] מודל ניקוד סורק (gap/vol/float/rsi/atr/vwap; si+catalyst=0 כברירת מחדל - אין מקור נתונים חינמי)
+- [x] Scheduler: 30 דק' לפני פתיחה (9:00 NY) ולפני סגירה (15:30 NY) + סריקה ידנית
+- [x] דדופ איתותים (אותו טיקר+כיוון פעיל ב-4 שעות אחרונות)
+- [x] דשבורד: כרטיסי מניות + sparklines, טבלת איתותים עם חיפוש/פילטרים, סטטוס שוק וסריקה הבאה
+- [x] מחזור חיים: פעיל → בוצע (מחיר כניסה) → סגור (P&L סימולטיבי, win/loss/breakeven) / בוטל
+- [x] היסטוריה: 8 מדדי סטטיסטיקה (win rate, P&L מצטבר וכו') + טבלה מלאה
+- [x] הגדרות: סליידרים למשקלים + פרמטרים SSL + ציון מינימלי + חלון איתות
+- [x] בדיקות: 17/17 backend pytest + כל זרימות frontend עברו (iteration_1)
+
+## Backlog / Next
+- P1: התראות Telegram/מייל על איתות חדש
+- P1: גרף SSL Hybrid מלא לטיקר (נרות + קווי אינדיקטור) בלחיצה על כרטיס מניה
+- P2: צליל התראה בדפדפן על איתות חדש (כמו בקוד המקורי)
+- P2: קטליזטור/Short Interest אמיתיים (דורש מקור נתונים)
+- P2: Backtest על היסטוריה + win rate לפי tier
+- P2: WebSocket/SSE במקום polling
+
+## Notes
+- אין auth. אין מפתחות API.
+- pnl_pct==0 נספר breakeven ולא נכלל ב-win_rate.
+- מחוץ לשעות מסחר yfinance מחזיר נתוני יום המסחר האחרון.

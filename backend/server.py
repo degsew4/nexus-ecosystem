@@ -271,7 +271,7 @@ async def close_signal(signal_id: str, body: CloseSignal = CloseSignal()):
     pnl_pct = round((price - entry) / entry * 100 * direction, 2) if entry else 0
     await db.signals.update_one({"id": signal_id}, {"$set": {
         "status": "closed", "closed_price": price, "closed_at": now_iso(),
-        "pnl_pct": pnl_pct, "result": "win" if pnl_pct > 0 else "loss"}})
+        "pnl_pct": pnl_pct, "result": "win" if pnl_pct > 0 else ("breakeven" if pnl_pct == 0 else "loss")}})
     return await db.signals.find_one({"id": signal_id}, {"_id": 0})
 
 
@@ -289,6 +289,8 @@ async def history_stats():
     all_sigs = await db.signals.find({}, {"_id": 0}).to_list(5000)
     closed = [s for s in all_sigs if s["status"] == "closed"]
     wins = [s for s in closed if s.get("result") == "win"]
+    losses = [s for s in closed if s.get("result") == "loss"]
+    decided = wins + losses
     total_pnl = round(sum(s.get("pnl_pct", 0) for s in closed), 2)
     return {
         "total_signals": len(all_sigs),
@@ -296,8 +298,8 @@ async def history_stats():
         "executed": len([s for s in all_sigs if s["status"] == "executed"]),
         "closed": len(closed),
         "wins": len(wins),
-        "losses": len(closed) - len(wins),
-        "win_rate": round(len(wins) / len(closed) * 100, 1) if closed else 0,
+        "losses": len(losses),
+        "win_rate": round(len(wins) / len(decided) * 100, 1) if decided else 0,
         "total_pnl_pct": total_pnl,
         "avg_pnl_pct": round(total_pnl / len(closed), 2) if closed else 0,
         "buy_count": len([s for s in all_sigs if s["type"] == "buy"]),
