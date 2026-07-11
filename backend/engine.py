@@ -15,6 +15,31 @@ REASONS = {
 }
 
 _quotes_cache = {"ts": 0, "key": "", "data": None}
+_info_cache = {}
+
+def fetch_si_float_sync(t_obj, ticker):
+    now = time.time()
+    c = _info_cache.get(ticker)
+    if c and now - c["ts"] < 43200:
+        return c["si"], c["float_m"]
+    si, float_m = 0.0, 999.0
+    try:
+        info = t_obj.info
+        spf = info.get("shortPercentOfFloat")
+        if spf:
+            si = round(spf * 100, 2)
+        fs = info.get("floatShares") or info.get("sharesOutstanding")
+        if fs:
+            float_m = round(fs / 1e6, 1)
+    except Exception:
+        try:
+            shares = t_obj.fast_info.get("shares")
+            if shares:
+                float_m = round(shares / 1e6, 1)
+        except Exception:
+            pass
+    _info_cache[ticker] = {"ts": now, "si": si, "float_m": float_m}
+    return si, float_m
 
 def _df_to_candles(df):
     candles = []
@@ -93,16 +118,15 @@ def scan_ticker_sync(ticker, ssl_params, weights, lookback_bars=6):
     tv = sum(c["volume"] for c in today_candles)
     vwap = sum(((c["high"] + c["low"] + c["close"]) / 3) * c["volume"] for c in today_candles) / tv if tv else price
     float_m = 999.0
+    si = 0.0
     try:
-        shares = t.fast_info.get("shares")
-        if shares:
-            float_m = round(shares / 1e6, 1)
+        si, float_m = fetch_si_float_sync(t, ticker)
     except Exception:
         pass
     metrics = {
         "gap_pct": gap_pct, "vol_ratio": vol_ratio, "float_m": float_m,
         "rsi": rsi_val, "atr_pct": atr_pct, "above_vwap": price > vwap,
-        "si": 0, "catalyst": 0,
+        "si": si, "catalyst": 0,
     }
     score = compute_scanner_score(metrics, weights)
     ha = to_heikin_ashi(candles)
@@ -121,6 +145,7 @@ def scan_ticker_sync(ticker, ssl_params, weights, lookback_bars=6):
         "atr_pct": round(atr_pct, 2),
         "above_vwap": price > vwap,
         "float_m": float_m,
+        "si": si,
         "score": score,
         "signal": None if not found else {
             "type": found[0][0],
@@ -161,6 +186,37 @@ def fetch_chart_sync(ticker, ssl_params, max_bars=400):
                    ["baseline", "baseline_upper", "baseline_lower", "ssl_up", "ssl_down", "ssl2_up", "ssl2_down", "exit_line"]},
         "signals": sigs,
     }
+
+
+def backtest_ticker_sync(ticker, ssl_params, days=30, horizon=12):
+    t = yf.Ticker(ticker)
+    df = t.history(period=f"{days}d", interval="5m")
+    if df.empty:
+        return None
+    candles = _df_to_candles(df)
+    if len(candles) < 60:
+        return None
+    ha = to_heikin_ashi(candles)
+    signals = compute_ssl_signals(ha, ssl_params)
+    cooldown = int(ssl_params.get("cooldown_bars", 3))
+    trades = []
+    last_idx = -999
+    n = len(candles)
+    for i, sig in enumerate(signals):
+        if not sig or i - last_idx < cooldown:
+            continue
+        if i + horizon >= n:
+            break
+        last_idx = i
+        entry = candles[i]["close"]
+        exit_p = candles[i + horizon]["close"]
+        direction = 1 if sig[0] == "buy" else -1
+        pnl = (exit_p - entry) / entry * 100 * direction if entry else 0
+        trades.append({
+            "type": sig[0], "tier": sig[1], "time": candles[i]["time"],
+            "entry": round(entry, 4), "exit": round(exit_p, 4), "pnl_pct": round(pnl, 3),
+        })
+    return {"ticker": ticker, "bars": n, "trades": trades}
 
 
 def fetch_price_sync(ticker):

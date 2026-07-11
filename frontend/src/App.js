@@ -6,6 +6,7 @@ import Dashboard from "@/pages/Dashboard";
 import History from "@/pages/History";
 import Settings from "@/pages/Settings";
 import ChartPage from "@/pages/ChartPage";
+import Backtest from "@/pages/Backtest";
 
 function App() {
   return (
@@ -22,6 +23,7 @@ function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/chart/:ticker" element={<ChartPage />} />
             <Route path="/history" element={<History />} />
+            <Route path="/backtest" element={<Backtest />} />
             <Route path="/settings" element={<Settings />} />
           </Route>
         </Routes>

@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 import pytz
 
-from engine import scan_ticker_sync, fetch_quotes_sync, fetch_price_sync, validate_ticker_sync, fetch_chart_sync
+from engine import scan_ticker_sync, fetch_quotes_sync, fetch_price_sync, validate_ticker_sync, fetch_chart_sync, backtest_ticker_sync
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -293,6 +293,65 @@ async def dismiss_signal(signal_id: str):
     if res.matched_count == 0:
         raise HTTPException(404, "איתות פעיל לא נמצא")
     return {"ok": True}
+
+
+def _bt_agg(trades):
+    if not trades:
+        return {"trades": 0, "wins": 0, "win_rate": 0, "avg_pnl": 0, "total_pnl": 0}
+    wins = [t for t in trades if t["pnl_pct"] > 0]
+    total = sum(t["pnl_pct"] for t in trades)
+    return {
+        "trades": len(trades), "wins": len(wins),
+        "win_rate": round(len(wins) / len(trades) * 100, 1),
+        "avg_pnl": round(total / len(trades), 3),
+        "total_pnl": round(total, 2),
+    }
+
+
+@api_router.get("/backtest")
+async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = None):
+    settings = await get_settings()
+    days = min(max(days, 5), 59)
+    horizon = min(max(horizon, 1), 200)
+    tickers = [ticker.upper()] if ticker else await get_watchlist_tickers()
+    if not tickers:
+        raise HTTPException(400, "רשימת המעקב ריקה")
+    loop = asyncio.get_event_loop()
+    sem = asyncio.Semaphore(4)
+
+    async def bt_one(tk):
+        async with sem:
+            try:
+                return await loop.run_in_executor(
+                    None, backtest_ticker_sync, tk, settings["ssl_params"], days, horizon)
+            except Exception as e:
+                logger.warning(f"backtest failed {tk}: {e}")
+                return None
+
+    results = [r for r in await asyncio.gather(*[bt_one(t) for t in tickers]) if r]
+    if not results:
+        raise HTTPException(404, "לא נמצאו נתונים לבדיקה")
+    all_trades = [t for r in results for t in r["trades"]]
+    tiers = ["strong", "med", "weak"]
+    by_ticker = []
+    for r in results:
+        tier_stats = {t: _bt_agg([x for x in r["trades"] if x["tier"] == t]) for t in tiers}
+        with_trades = [t for t in tiers if tier_stats[t]["trades"] > 0]
+        best = max(with_trades, key=lambda t: tier_stats[t]["total_pnl"]) if with_trades else None
+        by_ticker.append({
+            "ticker": r["ticker"], "bars": r["bars"],
+            "total": _bt_agg(r["trades"]), "tiers": tier_stats, "best_tier": best,
+        })
+    by_ticker.sort(key=lambda x: x["total"]["total_pnl"], reverse=True)
+    return {
+        "days": days, "horizon_bars": horizon, "tickers": len(results),
+        "overall": {
+            "all": _bt_agg(all_trades),
+            "tiers": {t: _bt_agg([x for x in all_trades if x["tier"] == t]) for t in tiers},
+            "types": {ty: _bt_agg([x for x in all_trades if x["type"] == ty]) for ty in ["buy", "sell"]},
+        },
+        "by_ticker": by_ticker,
+    }
 
 
 @api_router.get("/history/stats")

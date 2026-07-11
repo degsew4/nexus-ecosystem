@@ -247,6 +247,78 @@ class TestChart:
         assert r.status_code == 404, f"expected 404 got {r.status_code}: {r.text}"
 
 
+# ---------- Backtest endpoint (iteration 3) ----------
+class TestBacktest:
+    def test_backtest_single_ticker_nvda(self, client):
+        r = client.get(f"{API}/backtest", params={"ticker": "NVDA", "days": 14, "horizon": 12}, timeout=180)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["days"] == 14
+        assert d["horizon_bars"] == 12
+        assert d["tickers"] == 1
+        # overall.all/tiers/types
+        overall = d["overall"]
+        for k in ("trades", "wins", "win_rate", "avg_pnl", "total_pnl"):
+            assert k in overall["all"], f"missing {k} in overall.all"
+        for tier in ("strong", "med", "weak"):
+            assert tier in overall["tiers"]
+            for k in ("trades", "wins", "win_rate", "avg_pnl", "total_pnl"):
+                assert k in overall["tiers"][tier]
+        for ty in ("buy", "sell"):
+            assert ty in overall["types"]
+            for k in ("trades", "wins", "win_rate", "avg_pnl", "total_pnl"):
+                assert k in overall["types"][ty]
+        # by_ticker
+        assert len(d["by_ticker"]) == 1
+        row = d["by_ticker"][0]
+        assert row["ticker"] == "NVDA"
+        assert "total" in row and "tiers" in row
+        assert row["best_tier"] in ("strong", "med", "weak", None)
+        # math consistency
+        total = overall["all"]["trades"]
+        assert total == sum(overall["tiers"][t]["trades"] for t in ("strong", "med", "weak")), \
+            "tier trades don't sum to total"
+        assert total == sum(overall["types"][t]["trades"] for t in ("buy", "sell")), \
+            "type trades don't sum to total"
+
+    def test_backtest_clamps_out_of_range(self, client):
+        r = client.get(f"{API}/backtest", params={"ticker": "NVDA", "days": 999, "horizon": 0}, timeout=180)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["days"] == 59, f"expected clamp days=59, got {d['days']}"
+        assert d["horizon_bars"] == 1, f"expected clamp horizon=1, got {d['horizon_bars']}"
+
+    def test_backtest_full_watchlist_sorted(self, client):
+        r = client.get(f"{API}/backtest", params={"days": 7, "horizon": 12}, timeout=180)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["tickers"] >= 8, f"expected >=8 tickers, got {d['tickers']}"
+        # sorted descending by total_pnl
+        pnls = [row["total"]["total_pnl"] for row in d["by_ticker"]]
+        assert pnls == sorted(pnls, reverse=True), f"by_ticker not sorted desc: {pnls}"
+
+
+# ---------- Scan real SI + Float regression (iteration 3) ----------
+class TestScanRealMetrics:
+    def test_scan_returns_real_si_and_float(self, client):
+        r = client.post(f"{API}/scan", timeout=180)
+        assert r.status_code == 200
+        data = r.json()
+        results = data.get("results", [])
+        assert len(results) > 0
+        by_tk = {x["ticker"]: x for x in results}
+        # AAPL should have real float (>1000 million ~ 14B+ shares)
+        if "AAPL" in by_tk:
+            aapl = by_tk["AAPL"]
+            assert aapl["float_m"] > 1000, f"AAPL float_m unexpectedly small: {aapl['float_m']}"
+            # si may be 0 if API blocked but shouldn't be default 999-like
+            assert aapl["si"] >= 0
+        # TSLA typically has short interest ~1-3%
+        if "TSLA" in by_tk:
+            tsla = by_tk["TSLA"]
+            assert tsla["float_m"] > 100, f"TSLA float_m unexpectedly small: {tsla['float_m']}"
+
+
 # ---------- Settings ----------
 class TestSettings:
     def test_get_settings_defaults(self, client):

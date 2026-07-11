@@ -14,6 +14,7 @@ export const api = {
   closeSignal: (id) => axios.post(`${API}/signals/${id}/close`, {}).then((r) => r.data),
   dismissSignal: (id) => axios.post(`${API}/signals/${id}/dismiss`).then((r) => r.data),
   stats: () => axios.get(`${API}/history/stats`).then((r) => r.data),
+  backtest: (params) => axios.get(`${API}/backtest`, { params, timeout: 180000 }).then((r) => r.data),
   schedulerStatus: () => axios.get(`${API}/scheduler/status`).then((r) => r.data),
   settings: () => axios.get(`${API}/settings`).then((r) => r.data),
   saveSettings: (body) => axios.put(`${API}/settings`, body).then((r) => r.data),
