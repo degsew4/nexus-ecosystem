@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { FlaskConical, Play } from "lucide-react";
+import { FlaskConical, Play, Award } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from "recharts";
 import { api, TIER_LABELS } from "@/lib/api";
 
@@ -68,6 +68,17 @@ export default function Backtest() {
       toast.error(err.response?.data?.detail || "ה-Backtest נכשל");
     } finally {
       setRunning(false);
+    }
+  };
+
+  const adopt = async () => {
+    const best = result?.overall?.best_tier;
+    if (!best) return;
+    try {
+      await api.saveSettings({ min_tier: best });
+      toast.success(`עודכן: הסורק ייצור התראות רק מאיתותים בעוצמת "${TIER_LABELS[best]}" ומעלה`);
+    } catch {
+      toast.error("העדכון נכשל");
     }
   };
 
@@ -174,6 +185,37 @@ export default function Backtest() {
               ))}
             </div>
           </section>
+
+          {result.overall.best_tier && (
+            <div className="panel p-4 flex items-center justify-between flex-wrap gap-3" data-testid="bt-recommendation">
+              <div className="flex items-center gap-3">
+                <Award size={20} style={{ color: TIER_COLORS[result.overall.best_tier] }} />
+                <div>
+                  <div className="text-sm font-semibold">
+                    העוצמה הרווחית ביותר בבדיקה:{" "}
+                    <span className="mono" style={{ color: TIER_COLORS[result.overall.best_tier] }}>
+                      {TIER_LABELS[result.overall.best_tier]}
+                    </span>{" "}
+                    <span className="text-[#9CA3AF] text-xs">
+                      (<Pnl v={result.overall.tiers[result.overall.best_tier].total_pnl} /> מצטבר ·{" "}
+                      {result.overall.tiers[result.overall.best_tier].win_rate}% win ·{" "}
+                      {result.overall.tiers[result.overall.best_tier].trades} עסקאות)
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#5B6470] mt-0.5">
+                    אימוץ יגדיר שהסורק ייצור התראות רק מאיתותים בעוצמה זו ומעלה (ניתן לשינוי במסך ההגדרות)
+                  </div>
+                </div>
+              </div>
+              <button
+                data-testid="adopt-settings-btn"
+                onClick={adopt}
+                className="flex items-center gap-2 bg-[#FFB000] text-[#0A0C0F] font-bold text-sm px-4 py-2 rounded-sm hover:bg-[#FFC233] transition-colors"
+              >
+                <Award size={14} /> אמץ כהגדרת מינימום
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <section className="panel p-4">

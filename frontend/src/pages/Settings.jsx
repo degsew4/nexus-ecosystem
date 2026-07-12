@@ -50,6 +50,7 @@ export default function Settings() {
         ssl_params: settings.ssl_params,
         min_score_alert: settings.min_score_alert,
         signal_lookback_bars: settings.signal_lookback_bars,
+        min_tier: settings.min_tier,
       });
       toast.success("ההגדרות נשמרו - ייכנסו לתוקף בסריקה הבאה");
     } catch {
@@ -131,7 +132,20 @@ export default function Settings() {
 
       <section className="panel p-5">
         <h2 className="mono text-xs uppercase tracking-[0.15em] text-[#9CA3AF] mb-4">הגדרות סריקה</h2>
-        <div className="grid grid-cols-2 gap-4 max-w-md">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 max-w-2xl">
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-[#9CA3AF]">עוצמת איתות מינימלית</label>
+            <select
+              data-testid="min-tier-select"
+              value={settings.min_tier || "weak"}
+              onChange={(e) => setSettings((p) => ({ ...p, min_tier: e.target.value }))}
+              className="bg-[#0A0C0F] border border-[#272A30] rounded-sm px-2 py-1.5 text-sm focus:outline-none focus:border-[#FFB000]"
+            >
+              <option value="weak">חלש ומעלה (הכל)</option>
+              <option value="med">בינוני ומעלה</option>
+              <option value="strong">חזק בלבד</option>
+            </select>
+          </div>
           <div className="flex flex-col gap-1">
             <label className="text-xs text-[#9CA3AF]">ציון מינימלי להתראה</label>
             <input

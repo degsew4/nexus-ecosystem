@@ -40,7 +40,8 @@
 - [x] Short Interest ופלואט אמיתיים מ-yfinance Ticker.info (shortPercentOfFloat, floatShares) במודל הניקוד, cache 12 שעות
 - [x] Backtest עם Stop-Loss/Take-Profit: פרמטרים sl/tp אופציונליים, בדיקת High/Low לכל נר (SL קודם ל-TP - שמרני), פאנל פילוח יציאות (SL/TP/זמן)
 - [x] תיקון race בדדופ סריקות (asyncio.Lock על run_scan)
-- [x] בדיקות: 17/17 (iter_1), 20/20 (iter_2), 24/24 (iter_3), 27/27 (iter_4) - הכל עובר
+- [x] "אמץ הגדרות" מה-Backtest: best_tier בתשובת ה-API, פאנל המלצה + כפתור אימוץ שמגדיר min_tier; הסורק מסנן איתותים מתחת לעוצמה המינימלית; select במסך ההגדרות (חלש/בינוני/חזק)
+- [x] בדיקות: 17/17 (iter_1), 20/20 (iter_2), 24/24 (iter_3), 27/27 (iter_4); אמץ-הגדרות אומת e2e ידנית (curl + UI)
 
 ## Backlog / Next
 - (בוטל ע"י המשתמש 2026-06: התראות Telegram - רק התראות בתוך המערכת)

@@ -44,7 +44,10 @@ DEFAULT_SETTINGS = {
     },
     "min_score_alert": 0,
     "signal_lookback_bars": 6,
+    "min_tier": "weak",
 }
+
+TIER_RANK = {"weak": 0, "med": 1, "strong": 2}
 
 
 def now_iso():
@@ -60,6 +63,7 @@ class SettingsUpdate(BaseModel):
     ssl_params: Optional[dict] = None
     min_score_alert: Optional[float] = None
     signal_lookback_bars: Optional[int] = None
+    min_tier: Optional[str] = None
 
 
 class CloseSignal(BaseModel):
@@ -111,12 +115,13 @@ async def _run_scan_inner(scan_type="manual"):
 
     scan_results = await asyncio.gather(*[scan_one(t) for t in tickers])
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=4)).isoformat()
+    min_tier_rank = TIER_RANK.get(settings.get("min_tier", "weak"), 0)
     for r in scan_results:
         if not r:
             continue
         results.append(r)
         sig = r.get("signal")
-        if sig and r["score"] >= settings.get("min_score_alert", 0):
+        if sig and r["score"] >= settings.get("min_score_alert", 0) and TIER_RANK.get(sig["tier"], 0) >= min_tier_rank:
             dup = await db.signals.find_one({
                 "ticker": r["ticker"], "type": sig["type"], "status": "active",
                 "created_at": {"$gte": cutoff},
@@ -358,13 +363,17 @@ async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = No
             "total": _bt_agg(r["trades"]), "tiers": tier_stats, "best_tier": best,
         })
     by_ticker.sort(key=lambda x: x["total"]["total_pnl"], reverse=True)
+    overall_tiers = {t: _bt_agg([x for x in all_trades if x["tier"] == t]) for t in tiers}
+    ot = [t for t in tiers if overall_tiers[t]["trades"] > 0]
+    overall_best = max(ot, key=lambda t: overall_tiers[t]["total_pnl"]) if ot else None
     return {
         "days": days, "horizon_bars": horizon, "tickers": len(results),
         "sl_pct": sl, "tp_pct": tp,
         "overall": {
             "all": _bt_agg(all_trades),
-            "tiers": {t: _bt_agg([x for x in all_trades if x["tier"] == t]) for t in tiers},
+            "tiers": overall_tiers,
             "types": {ty: _bt_agg([x for x in all_trades if x["type"] == ty]) for ty in ["buy", "sell"]},
+            "best_tier": overall_best,
         },
         "by_ticker": by_ticker,
     }
@@ -419,6 +428,8 @@ async def read_settings():
 
 @api_router.put("/settings")
 async def update_settings(body: SettingsUpdate):
+    if body.min_tier and body.min_tier not in TIER_RANK:
+        raise HTTPException(400, "עוצמה לא חוקית")
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
     if updates:
         await db.settings.update_one({"id": "global"}, {"$set": updates}, upsert=True)
