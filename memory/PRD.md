@@ -43,13 +43,15 @@
 - [x] "אמץ הגדרות" מה-Backtest: best_tier בתשובת ה-API, פאנל המלצה + כפתור אימוץ שמגדיר min_tier; הסורק מסנן איתותים מתחת לעוצמה המינימלית; select במסך ההגדרות (חלש/בינוני/חזק)
 - [x] קטליזטור חדשותי אמיתי: yfinance Ticker.news (חלון 24 שעות, cache 30 דק'), מזין את משקל catalyst בניקוד; אייקון עיתון + tooltip עם הכותרת בטבלת האיתותים (news_title נשמר על האיתות)
 - [x] Slippage ב-Backtest: פרמטר slippage (0-5%), מוחל נגד העסקה בכניסה וביציאה; שדה ב-UI + ציון בהסבר התוצאות
-- [x] בדיקות: 27/27 pytest עוברות אחרי כל התוספות; קטליזטור/slippage אומתו ידנית (curl asserts + UI)
+- [x] דוח סריקה (/report): רשימת סריקות אחרונות (GET /api/scans, /api/scans/{id}), טבלת דירוג מלאה לפי ציון (גאפ/נפח/RSI/ATR/SI/VWAP/חדשות/איתות), כרטיסי סיכום, חיפוש, הרצת סריקה מהעמוד
+- [x] WebSocket במקום polling: /api/ws משדר quotes כל 60ש' + new_signals/scan_done אחרי כל סריקה; דשבורד עם באדג' LIVE/POLL, reconnect אוטומטי, ו-polling כ-fallback בלבד; ping keepalive
+- [x] אופטימיזציית projection ב-/history/stats (המלצת deployment agent); deployment readiness: PASS עם כל הבדיקות ירוקות
+- [x] בדיקות סופיות: 32/32 pytest + כל זרימות ה-UI (iteration_5)
 
 ## Backlog / Next
 - (בוטל ע"י המשתמש 2026-06: התראות Telegram - רק התראות בתוך המערכת)
-- P2: cache SI ב-Mongo במקום זיכרון
-- P2: WebSocket/SSE במקום polling; Page Visibility API להפסקת polling בטאב מוסתר
-- P2: דוח סריקה יומי
+- (בוטל ע"י המשתמש 2026-06: שינוי לפורטפוליו מטבעות עם דירוגים - ההוראה בוטלה באותה הודעה)
+- P3: cache SI ב-Mongo במקום זיכרון; אגרגציית $facet ב-stats אם הנתונים יגדלו מאוד
 - P2: WebSocket/SSE במקום polling; Page Visibility API להפסקת polling בטאב מוסתר
 
 ## Deployment

@@ -458,7 +458,8 @@ async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = No
 
 @api_router.get("/history/stats")
 async def history_stats():
-    all_sigs = await db.signals.find({}, {"_id": 0}).to_list(5000)
+    all_sigs = await db.signals.find(
+        {}, {"_id": 0, "status": 1, "result": 1, "pnl_pct": 1, "type": 1, "tier": 1}).to_list(5000)
     closed = [s for s in all_sigs if s["status"] == "closed"]
     wins = [s for s in closed if s.get("result") == "win"]
     losses = [s for s in closed if s.get("result") == "loss"]
