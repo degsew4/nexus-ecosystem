@@ -38,12 +38,14 @@
 - [x] ניווט לגרף מכרטיס מניה ומטיקר בטבלת האיתותים
 - [x] Backtest היסטורי (/backtest): GET /api/backtest?days&horizon&ticker - סימולציית כניסה באיתות ויציאה אחרי X נרות על היסטוריית 5 דק' (עד 59 יום), פילוח לפי עוצמה (חזק/בינוני/חלש) וכיוון, טבלה לפי מניה עם "עוצמה מנצחת", גרף עמודות
 - [x] Short Interest ופלואט אמיתיים מ-yfinance Ticker.info (shortPercentOfFloat, floatShares) במודל הניקוד, cache 12 שעות
-- [x] בדיקות: 17/17 (iter_1), 20/20 (iter_2), 24/24 (iter_3) - הכל עובר
+- [x] Backtest עם Stop-Loss/Take-Profit: פרמטרים sl/tp אופציונליים, בדיקת High/Low לכל נר (SL קודם ל-TP - שמרני), פאנל פילוח יציאות (SL/TP/זמן)
+- [x] תיקון race בדדופ סריקות (asyncio.Lock על run_scan)
+- [x] בדיקות: 17/17 (iter_1), 20/20 (iter_2), 24/24 (iter_3), 27/27 (iter_4) - הכל עובר
 
 ## Backlog / Next
 - (בוטל ע"י המשתמש 2026-06: התראות Telegram - רק התראות בתוך המערכת)
 - P2: קטליזטור חדשותי אמיתי (דורש מקור חדשות)
-- P2: Backtest עם stop-loss/take-profit; cache SI ב-Mongo במקום זיכרון
+- P2: cache SI ב-Mongo במקום זיכרון; אופציית slippage/gap ב-Backtest
 - P2: WebSocket/SSE במקום polling; Page Visibility API להפסקת polling בטאב מוסתר
 
 ## Deployment

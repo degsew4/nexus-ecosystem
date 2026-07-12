@@ -81,7 +81,15 @@ async def get_watchlist_tickers():
     return [d["ticker"] for d in docs]
 
 
+_scan_lock = asyncio.Lock()
+
+
 async def run_scan(scan_type="manual"):
+    async with _scan_lock:
+        return await _run_scan_inner(scan_type)
+
+
+async def _run_scan_inner(scan_type="manual"):
     settings = await get_settings()
     tickers = await get_watchlist_tickers()
     if not tickers:
