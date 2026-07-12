@@ -41,12 +41,15 @@
 - [x] Backtest עם Stop-Loss/Take-Profit: פרמטרים sl/tp אופציונליים, בדיקת High/Low לכל נר (SL קודם ל-TP - שמרני), פאנל פילוח יציאות (SL/TP/זמן)
 - [x] תיקון race בדדופ סריקות (asyncio.Lock על run_scan)
 - [x] "אמץ הגדרות" מה-Backtest: best_tier בתשובת ה-API, פאנל המלצה + כפתור אימוץ שמגדיר min_tier; הסורק מסנן איתותים מתחת לעוצמה המינימלית; select במסך ההגדרות (חלש/בינוני/חזק)
-- [x] בדיקות: 17/17 (iter_1), 20/20 (iter_2), 24/24 (iter_3), 27/27 (iter_4); אמץ-הגדרות אומת e2e ידנית (curl + UI)
+- [x] קטליזטור חדשותי אמיתי: yfinance Ticker.news (חלון 24 שעות, cache 30 דק'), מזין את משקל catalyst בניקוד; אייקון עיתון + tooltip עם הכותרת בטבלת האיתותים (news_title נשמר על האיתות)
+- [x] Slippage ב-Backtest: פרמטר slippage (0-5%), מוחל נגד העסקה בכניסה וביציאה; שדה ב-UI + ציון בהסבר התוצאות
+- [x] בדיקות: 27/27 pytest עוברות אחרי כל התוספות; קטליזטור/slippage אומתו ידנית (curl asserts + UI)
 
 ## Backlog / Next
 - (בוטל ע"י המשתמש 2026-06: התראות Telegram - רק התראות בתוך המערכת)
-- P2: קטליזטור חדשותי אמיתי (דורש מקור חדשות)
-- P2: cache SI ב-Mongo במקום זיכרון; אופציית slippage/gap ב-Backtest
+- P2: cache SI ב-Mongo במקום זיכרון
+- P2: WebSocket/SSE במקום polling; Page Visibility API להפסקת polling בטאב מוסתר
+- P2: דוח סריקה יומי
 - P2: WebSocket/SSE במקום polling; Page Visibility API להפסקת polling בטאב מוסתר
 
 ## Deployment

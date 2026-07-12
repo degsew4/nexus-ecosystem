@@ -44,6 +44,7 @@ export default function Backtest() {
   const [horizon, setHorizon] = useState(12);
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
+  const [slippage, setSlippage] = useState("");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
 
@@ -60,6 +61,7 @@ export default function Backtest() {
         ...(ticker ? { ticker } : {}),
         ...(Number(sl) > 0 ? { sl: Number(sl) } : {}),
         ...(Number(tp) > 0 ? { tp: Number(tp) } : {}),
+        ...(Number(slippage) > 0 ? { slippage: Number(slippage) } : {}),
       });
       setResult(data);
       toast.success(`Backtest הושלם: ${data.overall.all.trades} עסקאות על ${data.tickers} מניות`);
@@ -157,6 +159,21 @@ export default function Backtest() {
             onChange={(e) => setTp(e.target.value)}
             placeholder="כבוי"
             className="bg-[#12161C] border border-[#272A30] text-xs rounded-sm px-2 py-2 w-20 mono focus:outline-none focus:border-[#00D9A3] placeholder:text-[#5B6470]"
+            dir="ltr"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-[10px] mono uppercase text-[#5B6470]">Slippage %</label>
+          <input
+            data-testid="bt-slippage-input"
+            type="number"
+            min="0"
+            max="5"
+            step="0.05"
+            value={slippage}
+            onChange={(e) => setSlippage(e.target.value)}
+            placeholder="0"
+            className="bg-[#12161C] border border-[#272A30] text-xs rounded-sm px-2 py-2 w-20 mono focus:outline-none focus:border-[#FFB000] placeholder:text-[#5B6470]"
             dir="ltr"
           />
         </div>
@@ -275,6 +292,7 @@ export default function Backtest() {
                   {result.sl_pct > 0 || result.tp_pct > 0
                     ? " יציאה: SL/TP לפי High/Low של כל נר (SL קודם ל-TP באותו נר - שמרני), אחרת יציאת זמן."
                     : " יציאה: אחרי משך ההחזקה שנבחר."}
+                  {result.slippage_pct > 0 && ` Slippage של ${result.slippage_pct}% הוחל על הכניסה והיציאה (נגד העסקה).`}
                 </p>
               </div>
             </section>

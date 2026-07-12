@@ -16,6 +16,34 @@ REASONS = {
 
 _quotes_cache = {"ts": 0, "key": "", "data": None}
 _info_cache = {}
+_news_cache = {}
+
+def fetch_catalyst_sync(t_obj, ticker, window_hours=24):
+    now = time.time()
+    c = _news_cache.get(ticker)
+    if c and now - c["ts"] < 1800:
+        return c["count"], c["title"]
+    count, title = 0, None
+    try:
+        from datetime import datetime, timezone, timedelta
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+        for item in (t_obj.news or []):
+            content = item.get("content", item)
+            pub = content.get("pubDate") or content.get("providerPublishTime")
+            if pub is None:
+                continue
+            if isinstance(pub, (int, float)):
+                dt = datetime.fromtimestamp(pub, tz=timezone.utc)
+            else:
+                dt = datetime.fromisoformat(str(pub).replace("Z", "+00:00"))
+            if dt >= cutoff:
+                count += 1
+                if title is None:
+                    title = content.get("title")
+    except Exception as e:
+        logger.warning(f"news fetch failed {ticker}: {e}")
+    _news_cache[ticker] = {"ts": now, "count": count, "title": title}
+    return count, title
 
 def fetch_si_float_sync(t_obj, ticker):
     now = time.time()
@@ -123,10 +151,11 @@ def scan_ticker_sync(ticker, ssl_params, weights, lookback_bars=6):
         si, float_m = fetch_si_float_sync(t, ticker)
     except Exception:
         pass
+    news_count, news_title = fetch_catalyst_sync(t, ticker)
     metrics = {
         "gap_pct": gap_pct, "vol_ratio": vol_ratio, "float_m": float_m,
         "rsi": rsi_val, "atr_pct": atr_pct, "above_vwap": price > vwap,
-        "si": si, "catalyst": 0,
+        "si": si, "catalyst": 1 if news_count > 0 else 0,
     }
     score = compute_scanner_score(metrics, weights)
     ha = to_heikin_ashi(candles)
@@ -146,6 +175,9 @@ def scan_ticker_sync(ticker, ssl_params, weights, lookback_bars=6):
         "above_vwap": price > vwap,
         "float_m": float_m,
         "si": si,
+        "catalyst": news_count > 0,
+        "news_count": news_count,
+        "news_title": news_title,
         "score": score,
         "signal": None if not found else {
             "type": found[0][0],
@@ -188,7 +220,7 @@ def fetch_chart_sync(ticker, ssl_params, max_bars=400):
     }
 
 
-def backtest_ticker_sync(ticker, ssl_params, days=30, horizon=12, sl_pct=0.0, tp_pct=0.0):
+def backtest_ticker_sync(ticker, ssl_params, days=30, horizon=12, sl_pct=0.0, tp_pct=0.0, slippage_pct=0.0):
     t = yf.Ticker(ticker)
     df = t.history(period=f"{days}d", interval="5m")
     if df.empty:
@@ -229,7 +261,11 @@ def backtest_ticker_sync(ticker, ssl_params, days=30, horizon=12, sl_pct=0.0, tp
                 if hit_tp:
                     exit_p, exit_reason = tp_price, "tp"
                     break
-        pnl = (exit_p - entry) / entry * 100 * direction if entry else 0
+        pnl = 0
+        if entry:
+            eff_entry = entry * (1 + slippage_pct / 100 * direction)
+            eff_exit = exit_p * (1 - slippage_pct / 100 * direction)
+            pnl = (eff_exit - eff_entry) / eff_entry * 100 * direction
         trades.append({
             "type": sig[0], "tier": sig[1], "time": candles[i]["time"],
             "entry": round(entry, 4), "exit": round(exit_p, 4), "pnl_pct": round(pnl, 3),

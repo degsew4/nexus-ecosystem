@@ -141,6 +141,8 @@ async def _run_scan_inner(scan_type="manual"):
                 "vol_ratio": r["vol_ratio"],
                 "atr_pct": r["atr_pct"],
                 "above_vwap": r["above_vwap"],
+                "catalyst": r.get("catalyst", False),
+                "news_title": r.get("news_title"),
                 "bar_time": sig["bar_time"],
                 "scan_type": scan_type,
                 "status": "active",
@@ -327,12 +329,13 @@ def _bt_agg(trades):
 
 @api_router.get("/backtest")
 async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = None,
-                   sl: float = 0, tp: float = 0):
+                   sl: float = 0, tp: float = 0, slippage: float = 0):
     settings = await get_settings()
     days = min(max(days, 5), 59)
     horizon = min(max(horizon, 1), 200)
     sl = min(max(sl, 0), 50)
     tp = min(max(tp, 0), 100)
+    slippage = min(max(slippage, 0), 5)
     tickers = [ticker.upper()] if ticker else await get_watchlist_tickers()
     if not tickers:
         raise HTTPException(400, "רשימת המעקב ריקה")
@@ -343,7 +346,7 @@ async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = No
         async with sem:
             try:
                 return await loop.run_in_executor(
-                    None, backtest_ticker_sync, tk, settings["ssl_params"], days, horizon, sl, tp)
+                    None, backtest_ticker_sync, tk, settings["ssl_params"], days, horizon, sl, tp, slippage)
             except Exception as e:
                 logger.warning(f"backtest failed {tk}: {e}")
                 return None
@@ -368,7 +371,7 @@ async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = No
     overall_best = max(ot, key=lambda t: overall_tiers[t]["total_pnl"]) if ot else None
     return {
         "days": days, "horizon_bars": horizon, "tickers": len(results),
-        "sl_pct": sl, "tp_pct": tp,
+        "sl_pct": sl, "tp_pct": tp, "slippage_pct": slippage,
         "overall": {
             "all": _bt_agg(all_trades),
             "tiers": overall_tiers,

@@ -1,6 +1,6 @@
 import { TIER_LABELS, TYPE_LABELS, STATUS_LABELS, SCAN_LABELS } from "@/lib/api";
 import { Link } from "react-router-dom";
-import { ArrowUp, ArrowDown, Check, XCircle, Ban } from "lucide-react";
+import { ArrowUp, ArrowDown, Check, XCircle, Ban, Newspaper } from "lucide-react";
 
 export const TypeBadge = ({ type }) => (
   <span
@@ -81,7 +81,16 @@ export const SignalsTable = ({ signals, onExecute, onClose, onDismiss, showActio
                 {s.score}
               </span>
             </td>
-            <td className="py-2 px-3 text-xs text-[#9CA3AF] hidden lg:table-cell max-w-[260px]">{s.reason}</td>
+            <td className="py-2 px-3 text-xs text-[#9CA3AF] hidden lg:table-cell max-w-[260px]">
+              <span className="flex items-center gap-1.5">
+                {s.news_title && (
+                  <span title={s.news_title} data-testid={`news-icon-${s.id}`} className="text-[#FFB000] shrink-0 cursor-help">
+                    <Newspaper size={12} />
+                  </span>
+                )}
+                {s.reason}
+              </span>
+            </td>
             <td className="py-2 px-3 text-xs text-[#9CA3AF]">{SCAN_LABELS[s.scan_type] || s.scan_type}</td>
             <td className="py-2 px-3 mono text-xs text-[#9CA3AF]" dir="ltr">{fmtDate(s.created_at)}</td>
             <td className="py-2 px-3"><StatusBadge status={s.status} /></td>
