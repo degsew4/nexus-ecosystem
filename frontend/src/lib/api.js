@@ -9,6 +9,8 @@ export const api = {
   stocks: () => axios.get(`${API}/stocks`).then((r) => r.data),
   chart: (ticker) => axios.get(`${API}/chart/${ticker}`).then((r) => r.data),
   scan: () => axios.post(`${API}/scan`).then((r) => r.data),
+  scans: () => axios.get(`${API}/scans`).then((r) => r.data),
+  scanById: (id) => axios.get(`${API}/scans/${id}`).then((r) => r.data),
   signals: (params = {}) => axios.get(`${API}/signals`, { params }).then((r) => r.data),
   executeSignal: (id) => axios.post(`${API}/signals/${id}/execute`).then((r) => r.data),
   closeSignal: (id) => axios.post(`${API}/signals/${id}/close`, {}).then((r) => r.data),

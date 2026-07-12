@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -85,6 +85,55 @@ async def get_watchlist_tickers():
     return [d["ticker"] for d in docs]
 
 
+class WSManager:
+    def __init__(self):
+        self.active = []
+
+    async def connect(self, ws: WebSocket):
+        await ws.accept()
+        self.active.append(ws)
+
+    def disconnect(self, ws: WebSocket):
+        if ws in self.active:
+            self.active.remove(ws)
+
+    async def broadcast(self, msg: dict):
+        for ws in list(self.active):
+            try:
+                await ws.send_json(msg)
+            except Exception:
+                self.disconnect(ws)
+
+
+ws_manager = WSManager()
+
+
+@api_router.websocket("/ws")
+async def ws_endpoint(websocket: WebSocket):
+    await ws_manager.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
+    except Exception:
+        ws_manager.disconnect(websocket)
+
+
+async def quotes_broadcaster():
+    while True:
+        try:
+            if ws_manager.active:
+                tickers = await get_watchlist_tickers()
+                if tickers:
+                    loop = asyncio.get_event_loop()
+                    data = await loop.run_in_executor(None, fetch_quotes_sync, tickers)
+                    await ws_manager.broadcast({"type": "quotes", "data": data})
+        except Exception as e:
+            logger.warning(f"quotes broadcast failed: {e}")
+        await asyncio.sleep(60)
+
+
 _scan_lock = asyncio.Lock()
 
 
@@ -160,6 +209,11 @@ async def _run_scan_inner(scan_type="manual"):
     }
     await db.scans.insert_one(dict(scan_doc))
     logger.info(f"scan done ({scan_type}): {len(results)} tickers, {len(new_signals)} new signals")
+    if new_signals:
+        await ws_manager.broadcast({"type": "new_signals", "data": new_signals})
+    await ws_manager.broadcast({"type": "scan_done", "data": {
+        "scan_type": scan_type, "scanned": len(results), "new_signals": len(new_signals),
+        "created_at": scan_doc["created_at"]}})
     return {"scanned": len(results), "new_signals": new_signals, "results": results}
 
 
@@ -184,6 +238,7 @@ async def startup():
     scheduler.add_job(scheduled_pre_open, CronTrigger(day_of_week="mon-fri", hour=9, minute=0, timezone=NY), id="pre_open")
     scheduler.add_job(scheduled_pre_close, CronTrigger(day_of_week="mon-fri", hour=15, minute=30, timezone=NY), id="pre_close")
     scheduler.start()
+    asyncio.create_task(quotes_broadcaster())
 
 
 @api_router.get("/")
@@ -250,6 +305,19 @@ async def manual_scan():
 async def latest_scan():
     doc = await db.scans.find_one({}, {"_id": 0}, sort=[("created_at", -1)])
     return doc or {}
+
+
+@api_router.get("/scans")
+async def list_scans(limit: int = 20):
+    return await db.scans.find({}, {"_id": 0, "results": 0}).sort("created_at", -1).to_list(min(max(limit, 1), 50))
+
+
+@api_router.get("/scans/{scan_id}")
+async def get_scan(scan_id: str):
+    doc = await db.scans.find_one({"id": scan_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "סריקה לא נמצאה")
+    return doc
 
 
 @api_router.get("/signals")

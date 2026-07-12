@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { Activity, History, SlidersHorizontal, Radio, FlaskConical } from "lucide-react";
+import { Activity, History, SlidersHorizontal, Radio, FlaskConical, ScrollText } from "lucide-react";
 import { api } from "@/lib/api";
 
 const navItems = [
   { to: "/", label: "דשבורד", icon: Activity, testId: "nav-dashboard" },
+  { to: "/report", label: "דוח סריקה", icon: ScrollText, testId: "nav-report" },
   { to: "/history", label: "היסטוריה", icon: History, testId: "nav-history" },
   { to: "/backtest", label: "Backtest", icon: FlaskConical, testId: "nav-backtest" },
   { to: "/settings", label: "הגדרות", icon: SlidersHorizontal, testId: "nav-settings" },

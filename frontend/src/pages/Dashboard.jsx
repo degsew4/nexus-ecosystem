@@ -18,6 +18,7 @@ export default function Dashboard() {
   const [typeFilter, setTypeFilter] = useState("");
   const [tierFilter, setTierFilter] = useState("");
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem("sound_on") !== "0");
+  const [live, setLive] = useState(false);
   const soundOnRef = useRef(soundOn);
   const seenIdsRef = useRef(null);
 
@@ -60,12 +61,48 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
+    let stopped = false;
+    let retry = 0;
+    let ws;
+    const connect = () => {
+      const url = process.env.REACT_APP_BACKEND_URL.replace(/^http/, "ws") + "/api/ws";
+      ws = new WebSocket(url);
+      ws.onopen = () => {
+        retry = 0;
+        setLive(true);
+      };
+      ws.onmessage = (e) => {
+        try {
+          const msg = JSON.parse(e.data);
+          if (msg.type === "quotes") {
+            setStocks(msg.data);
+            setStocksLoading(false);
+          } else if (msg.type === "new_signals" || msg.type === "scan_done") {
+            loadSignals();
+          }
+        } catch {}
+      };
+      ws.onclose = () => {
+        setLive(false);
+        if (!stopped) setTimeout(connect, Math.min(15000, 2000 * ++retry));
+      };
+      ws.onerror = () => ws.close();
+    };
+    connect();
+    return () => {
+      stopped = true;
+      if (ws) ws.close();
+    };
+  }, [loadSignals]);
+
+  useEffect(() => {
     loadStocks();
     loadSignals();
+    if (live) return;
     const t1 = setInterval(loadStocks, 60000);
     const t2 = setInterval(loadSignals, 30000);
     return () => { clearInterval(t1); clearInterval(t2); };
-  }, [loadStocks, loadSignals]);
+  }, [live, loadStocks, loadSignals]);
 
   const runScan = async () => {
     setScanning(true);
@@ -128,7 +165,19 @@ export default function Dashboard() {
     <div className="p-4 md:p-6 space-y-6" data-testid="dashboard-page">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-black tracking-tight">דשבורד איתותים</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-black tracking-tight">דשבורד איתותים</h1>
+            <span
+              data-testid="live-indicator"
+              className={`flex items-center gap-1.5 mono text-[10px] font-bold px-2 py-0.5 rounded-sm border ${
+                live ? "text-[#00D9A3] border-[#0A5C46] bg-[#00D9A3]/10" : "text-[#5B6470] border-[#272A30]"
+              }`}
+              title={live ? "מחובר ב-WebSocket - עדכונים בזמן אמת" : "מנותק - מתעדכן ב-polling"}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${live ? "bg-[#00D9A3] pulse-dot" : "bg-[#5B6470]"}`} />
+              {live ? "LIVE" : "POLL"}
+            </span>
+          </div>
           <p className="text-xs text-[#5B6470] mt-0.5">
             סריקה אוטומטית 30 דקות לפני פתיחת המסחר (16:00 IL) ולפני סגירה (22:30 IL)
           </p>

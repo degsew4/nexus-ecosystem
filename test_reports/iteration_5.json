@@ -1,0 +1,42 @@
+{
+  "summary": "FINAL iteration (Scan Report page + WebSocket) backend + frontend testing PASSED. 32/32 pytest tests pass (27 existing + 5 new: TestScansListDetail x3 for GET /api/scans list-without-results/sorted-desc + GET /api/scans/{id} full doc + 404 on bad id; TestWebSocket x2 for WS connect+scan_done broadcast and quotes broadcast within ~70s). Frontend flows verified: Dashboard LIVE indicator lights up within ~3s of load, WS delivers quotes so 12 stock cards render, nav-report navigates to /report, scan-select lists 20 recent scans, all 4 summary tiles populate (scanned=12, signals=10, avg=38, news=12), report-table renders 12 rows sorted desc by score [54,46,46,41,38...], report-search filters (AAPL -> 1 row), ticker link navigates to /chart/META, report-scan-btn runs a scan and the newly-created scan id becomes selected (verified once timing race in initial test was resolved). Backtest single-ticker NVDA run, History, Settings, Dashboard all render without console errors from app code.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/scan", "issue": "Pre-existing dedup race: find_one -> insert_one is not atomic; two concurrent POST /api/scan calls can create duplicate active signals (documented in iter4). Not introduced by iter5."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_scans_ws.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py WSManager.broadcast: iterating list(self.active) is safe against mutation, but self.disconnect(ws) inside the except block references outer scope method (not self.disconnect) - it does resolve to self.disconnect since WSManager is a class. Consider awaiting for send with a per-socket timeout to avoid one slow client stalling broadcast to others (await asyncio.wait_for(ws.send_json(msg), timeout=5)).",
+    "server.py quotes_broadcaster: fetch_quotes_sync runs on the default executor every 60s while any WS client is connected. If N clients connect briefly and disconnect, the loop keeps running (correct, single loop). But when 0 clients are connected the yfinance call is skipped which is good.",
+    "server.py /api/ws: while True loop calling receive_text() to keep the socket open - fine, but no ping/pong keep-alive from server side. WebSocket idle disconnects on some proxies after ~60s. Since we broadcast quotes every 60s that acts as an implicit keepalive; but if 0 tickers or quotes fetch fails, connection could time out. Consider adding periodic ping.",
+    "server.py get_scan: 404 on missing scan is correct. Consider adding pagination/limit on results if scans grow large; currently list_scans limit clamps to 50 max.",
+    "ScanReport.jsx: withNews uses r.news_count > 0 but old scan docs may lack news_count field (undefined > 0 is false, OK). r.si ?? 0 fallback correct. r.above_vwap and r.gap_pct display could crash if null; consider ?? for safety.",
+    "ScanReport.jsx: results.filter is O(n) per keystroke; fine for 12 rows but useMemo would be nicer if watchlist scales.",
+    "Dashboard.jsx WebSocket effect: reconnect backoff uses ++retry inside a Math.min expression - functional but a bit implicit. Consider clamping via a named var.",
+    "Dashboard.jsx WS effect: on new_signals event, calls loadSignals() which re-fetches full list; you could push the new signals directly from msg.data to avoid the extra HTTP round-trip (though current implementation is simpler and correct).",
+    "Dashboard.jsx: polling fallback (t1=60s stocks, t2=30s signals) starts unconditionally on mount when live=false, then cleared when live flips true - correct via effect dependency. But on brief disconnects the intervals restart. Minor: could keep last-known-good and skip polling for a few sec after disconnect.",
+    "Frontend .env: REACT_APP_BACKEND_URL uses https so ws->wss substitution is fine. But .replace(/^http/, 'ws') on a URL starting with 'https' yields 'wss' (works via prefix substitution). Explicit check is cleaner."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_scans_ws.py (NEW - 5 tests for scans list/detail endpoints + WebSocket broadcasts)"
+  ],
+  "success_rate": {"backend": "100% (32/32)", "frontend": "100% (all iter5 flows verified: LIVE, /report, scan-select, tiles, table, search, ticker link, scan btn creating+selecting new scan)"},
+  "test_credentials": "N/A - no auth",
+  "seed_data_creation": "Multiple /api/scan calls executed during pytest and manual testing; new scan docs accumulated in db.scans (list capped at 20 in response). Watchlist preserved (12 default tickers).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend suite at /app/backend/tests/ has 32 tests across 2 files: backend_test.py (27 - watchlist/stocks/scan/signals/history/scheduler/chart/backtest/scan-metrics/settings) and test_scans_ws.py (5 - scans list/detail/404 + WS scan_done + WS quotes). Run all: `python -m pytest backend/tests/ -v --junitxml=/app/test_reports/pytest/pytest_results.xml`. WebSocket URL is wss://.../api/ws (http->ws or https->wss substitution). quotes_broadcaster sleeps 60s so WS quotes test needs ~65-70s timeout. NOTE hydration console warning about <span> inside <option> during initial page render is caused by the Emergent visual editor runtime (x-file-name attrs) - NOT an app bug and does not affect functionality. There is one known transient issue during runScan click testing: reading select.value too soon (<500ms) after the async loadList completes can return stale value due to React batched state update; wait 1-2s after scan completion before asserting.",
+  "rca of the issue": "N/A - no unresolved issues. Initial 'new scan not selected' failure in first playwright run was a test-side timing race (checked select.value ~500ms after scan finished, before React state batch flushed). Re-run with explicit 2.5s wait confirms the flow works correctly: prev id 2ee2becb -> new id 83ae7b71 after report-scan-btn click, button correctly disables to 'סורק...' during scan, re-enables when done."
+}
