@@ -129,8 +129,14 @@ async def quotes_broadcaster():
                     loop = asyncio.get_event_loop()
                     data = await loop.run_in_executor(None, fetch_quotes_sync, tickers)
                     await ws_manager.broadcast({"type": "quotes", "data": data})
+                else:
+                    await ws_manager.broadcast({"type": "ping"})
         except Exception as e:
             logger.warning(f"quotes broadcast failed: {e}")
+            try:
+                await ws_manager.broadcast({"type": "ping"})
+            except Exception:
+                pass
         await asyncio.sleep(60)
 
 
