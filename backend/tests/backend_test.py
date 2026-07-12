@@ -297,6 +297,55 @@ class TestBacktest:
         pnls = [row["total"]["total_pnl"] for row in d["by_ticker"]]
         assert pnls == sorted(pnls, reverse=True), f"by_ticker not sorted desc: {pnls}"
 
+    # ---------- Iteration 4: Stop-Loss / Take-Profit ----------
+    def test_backtest_no_sl_tp_all_time_exits(self, client):
+        """Without sl/tp: sl_exits=tp_exits=0, all trades are time exits."""
+        r = client.get(f"{API}/backtest", params={"ticker": "NVDA", "days": 14, "horizon": 24}, timeout=180)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["sl_pct"] == 0
+        assert d["tp_pct"] == 0
+        all_ = d["overall"]["all"]
+        # New keys must exist
+        for k in ("sl_exits", "tp_exits", "time_exits"):
+            assert k in all_, f"missing {k}"
+        assert all_["sl_exits"] == 0, f"expected 0 sl exits without sl param, got {all_['sl_exits']}"
+        assert all_["tp_exits"] == 0, f"expected 0 tp exits without tp param, got {all_['tp_exits']}"
+        assert all_["time_exits"] == all_["trades"], \
+            f"expected time_exits == trades, got {all_['time_exits']} vs {all_['trades']}"
+
+    def test_backtest_with_sl_tp_exit_breakdown(self, client):
+        """With sl=1 tp=2: sl+tp+time exits sum to trades; SL/TP avg pnl magnitudes reasonable."""
+        r = client.get(
+            f"{API}/backtest",
+            params={"ticker": "NVDA", "days": 14, "horizon": 24, "sl": 1, "tp": 2},
+            timeout=180,
+        )
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["sl_pct"] == 1
+        assert d["tp_pct"] == 2
+        all_ = d["overall"]["all"]
+        total = all_["trades"]
+        assert total > 0, "expected trades to exist for NVDA 14d/24h"
+        assert all_["sl_exits"] + all_["tp_exits"] + all_["time_exits"] == total, \
+            f"exits don't sum to trades: sl={all_['sl_exits']} tp={all_['tp_exits']} time={all_['time_exits']} total={total}"
+        # With sl=1 tp=2 (real trading, both should fire on NVDA 14d/24h)
+        assert all_["sl_exits"] > 0, "expected some SL exits with sl=1%"
+        assert all_["tp_exits"] > 0, "expected some TP exits with tp=2%"
+
+    def test_backtest_clamps_sl_tp_out_of_range(self, client):
+        """sl=999 clamps to 50, tp=-5 clamps to 0."""
+        r = client.get(
+            f"{API}/backtest",
+            params={"ticker": "NVDA", "days": 7, "horizon": 12, "sl": 999, "tp": -5},
+            timeout=180,
+        )
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["sl_pct"] == 50, f"expected sl clamp to 50, got {d['sl_pct']}"
+        assert d["tp_pct"] == 0, f"expected tp clamp to 0, got {d['tp_pct']}"
+
 
 # ---------- Scan real SI + Float regression (iteration 3) ----------
 class TestScanRealMetrics:

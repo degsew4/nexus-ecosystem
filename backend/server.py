@@ -297,7 +297,8 @@ async def dismiss_signal(signal_id: str):
 
 def _bt_agg(trades):
     if not trades:
-        return {"trades": 0, "wins": 0, "win_rate": 0, "avg_pnl": 0, "total_pnl": 0}
+        return {"trades": 0, "wins": 0, "win_rate": 0, "avg_pnl": 0, "total_pnl": 0,
+                "sl_exits": 0, "tp_exits": 0, "time_exits": 0}
     wins = [t for t in trades if t["pnl_pct"] > 0]
     total = sum(t["pnl_pct"] for t in trades)
     return {
@@ -305,14 +306,20 @@ def _bt_agg(trades):
         "win_rate": round(len(wins) / len(trades) * 100, 1),
         "avg_pnl": round(total / len(trades), 3),
         "total_pnl": round(total, 2),
+        "sl_exits": len([t for t in trades if t.get("exit_reason") == "sl"]),
+        "tp_exits": len([t for t in trades if t.get("exit_reason") == "tp"]),
+        "time_exits": len([t for t in trades if t.get("exit_reason") == "time"]),
     }
 
 
 @api_router.get("/backtest")
-async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = None):
+async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = None,
+                   sl: float = 0, tp: float = 0):
     settings = await get_settings()
     days = min(max(days, 5), 59)
     horizon = min(max(horizon, 1), 200)
+    sl = min(max(sl, 0), 50)
+    tp = min(max(tp, 0), 100)
     tickers = [ticker.upper()] if ticker else await get_watchlist_tickers()
     if not tickers:
         raise HTTPException(400, "רשימת המעקב ריקה")
@@ -323,7 +330,7 @@ async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = No
         async with sem:
             try:
                 return await loop.run_in_executor(
-                    None, backtest_ticker_sync, tk, settings["ssl_params"], days, horizon)
+                    None, backtest_ticker_sync, tk, settings["ssl_params"], days, horizon, sl, tp)
             except Exception as e:
                 logger.warning(f"backtest failed {tk}: {e}")
                 return None
@@ -345,6 +352,7 @@ async def backtest(days: int = 30, horizon: int = 12, ticker: Optional[str] = No
     by_ticker.sort(key=lambda x: x["total"]["total_pnl"], reverse=True)
     return {
         "days": days, "horizon_bars": horizon, "tickers": len(results),
+        "sl_pct": sl, "tp_pct": tp,
         "overall": {
             "all": _bt_agg(all_trades),
             "tiers": {t: _bt_agg([x for x in all_trades if x["tier"] == t]) for t in tiers},

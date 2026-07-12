@@ -188,7 +188,7 @@ def fetch_chart_sync(ticker, ssl_params, max_bars=400):
     }
 
 
-def backtest_ticker_sync(ticker, ssl_params, days=30, horizon=12):
+def backtest_ticker_sync(ticker, ssl_params, days=30, horizon=12, sl_pct=0.0, tp_pct=0.0):
     t = yf.Ticker(ticker)
     df = t.history(period=f"{days}d", interval="5m")
     if df.empty:
@@ -209,12 +209,31 @@ def backtest_ticker_sync(ticker, ssl_params, days=30, horizon=12):
             break
         last_idx = i
         entry = candles[i]["close"]
-        exit_p = candles[i + horizon]["close"]
         direction = 1 if sig[0] == "buy" else -1
+        exit_p = candles[i + horizon]["close"]
+        exit_reason = "time"
+        if entry and (sl_pct > 0 or tp_pct > 0):
+            if direction == 1:
+                sl_price = entry * (1 - sl_pct / 100) if sl_pct > 0 else None
+                tp_price = entry * (1 + tp_pct / 100) if tp_pct > 0 else None
+            else:
+                sl_price = entry * (1 + sl_pct / 100) if sl_pct > 0 else None
+                tp_price = entry * (1 - tp_pct / 100) if tp_pct > 0 else None
+            for j in range(i + 1, i + horizon + 1):
+                c = candles[j]
+                hit_sl = sl_price is not None and ((direction == 1 and c["low"] <= sl_price) or (direction == -1 and c["high"] >= sl_price))
+                hit_tp = tp_price is not None and ((direction == 1 and c["high"] >= tp_price) or (direction == -1 and c["low"] <= tp_price))
+                if hit_sl:
+                    exit_p, exit_reason = sl_price, "sl"
+                    break
+                if hit_tp:
+                    exit_p, exit_reason = tp_price, "tp"
+                    break
         pnl = (exit_p - entry) / entry * 100 * direction if entry else 0
         trades.append({
             "type": sig[0], "tier": sig[1], "time": candles[i]["time"],
             "entry": round(entry, 4), "exit": round(exit_p, 4), "pnl_pct": round(pnl, 3),
+            "exit_reason": exit_reason,
         })
     return {"ticker": ticker, "bars": n, "trades": trades}
 

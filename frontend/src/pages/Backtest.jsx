@@ -42,6 +42,8 @@ export default function Backtest() {
   const [ticker, setTicker] = useState("");
   const [days, setDays] = useState(30);
   const [horizon, setHorizon] = useState(12);
+  const [sl, setSl] = useState("");
+  const [tp, setTp] = useState("");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
 
@@ -52,7 +54,13 @@ export default function Backtest() {
   const run = async () => {
     setRunning(true);
     try {
-      const data = await api.backtest({ days, horizon, ...(ticker ? { ticker } : {}) });
+      const data = await api.backtest({
+        days,
+        horizon,
+        ...(ticker ? { ticker } : {}),
+        ...(Number(sl) > 0 ? { sl: Number(sl) } : {}),
+        ...(Number(tp) > 0 ? { tp: Number(tp) } : {}),
+      });
       setResult(data);
       toast.success(`Backtest הושלם: ${data.overall.all.trades} עסקאות על ${data.tickers} מניות`);
     } catch (err) {
@@ -79,7 +87,7 @@ export default function Backtest() {
       <div>
         <h1 className="text-2xl font-black tracking-tight">Backtest היסטורי</h1>
         <p className="text-xs text-[#5B6470] mt-0.5">
-          מריץ את אלגוריתם SSL Hybrid על היסטוריית נרות 5 דק׳ - כניסה במחיר האיתות, יציאה אחרי X נרות. סימולציה, לא הבטחת תשואה.
+          מריץ את אלגוריתם SSL Hybrid על היסטוריית נרות 5 דק׳ - כניסה במחיר האיתות, יציאה ב-Stop-Loss / Take-Profit או אחרי X נרות. סימולציה, לא הבטחת תשואה.
         </p>
       </div>
 
@@ -110,6 +118,36 @@ export default function Backtest() {
             <option value={24}>שעתיים (24 נרות)</option>
             <option value={78}>יום מסחר (78 נרות)</option>
           </select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-[10px] mono uppercase text-[#5B6470]">Stop-Loss %</label>
+          <input
+            data-testid="bt-sl-input"
+            type="number"
+            min="0"
+            max="50"
+            step="0.5"
+            value={sl}
+            onChange={(e) => setSl(e.target.value)}
+            placeholder="כבוי"
+            className="bg-[#12161C] border border-[#272A30] text-xs rounded-sm px-2 py-2 w-20 mono focus:outline-none focus:border-[#FF5C5C] placeholder:text-[#5B6470]"
+            dir="ltr"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="text-[10px] mono uppercase text-[#5B6470]">Take-Profit %</label>
+          <input
+            data-testid="bt-tp-input"
+            type="number"
+            min="0"
+            max="100"
+            step="0.5"
+            value={tp}
+            onChange={(e) => setTp(e.target.value)}
+            placeholder="כבוי"
+            className="bg-[#12161C] border border-[#272A30] text-xs rounded-sm px-2 py-2 w-20 mono focus:outline-none focus:border-[#00D9A3] placeholder:text-[#5B6470]"
+            dir="ltr"
+          />
         </div>
         <button
           data-testid="run-backtest-btn"
@@ -178,8 +216,23 @@ export default function Backtest() {
                     </div>
                   );
                 })}
+                {(result.sl_pct > 0 || result.tp_pct > 0) && (
+                  <div className="border border-[#272A30] rounded-sm px-3 py-2.5" data-testid="bt-exit-breakdown">
+                    <div className="mono text-[10px] uppercase tracking-wider text-[#5B6470] mb-2">
+                      יציאות (SL {result.sl_pct > 0 ? `${result.sl_pct}%` : "כבוי"} · TP {result.tp_pct > 0 ? `${result.tp_pct}%` : "כבוי"})
+                    </div>
+                    <div className="flex items-center gap-5 text-xs mono">
+                      <span className="text-[#FF5C5C]">Stop-Loss: {result.overall.all.sl_exits}</span>
+                      <span className="text-[#00D9A3]">Take-Profit: {result.overall.all.tp_exits}</span>
+                      <span className="text-[#9CA3AF]">זמן: {result.overall.all.time_exits}</span>
+                    </div>
+                  </div>
+                )}
                 <p className="text-[11px] text-[#5B6470] leading-relaxed pt-1">
                   ה-P&L מחושב מול מחירי סגירה אמיתיים (לא Heikin-Ashi), עם Cooldown בין עסקאות כמו בקוד המקורי.
+                  {result.sl_pct > 0 || result.tp_pct > 0
+                    ? " יציאה: SL/TP לפי High/Low של כל נר (SL קודם ל-TP באותו נר - שמרני), אחרת יציאת זמן."
+                    : " יציאה: אחרי משך ההחזקה שנבחר."}
                 </p>
               </div>
             </section>

@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 4 (SL/TP simulation) backend + frontend testing PASSED. 27/27 pytest tests pass (added 3 new: no-sl/tp all time exits, with sl=1/tp=2 breakdown math, sl=999/tp=-5 clamping). Frontend /backtest verified: bt-sl-input + bt-tp-input render; NVDA 14d/24h sl=1 tp=2 renders bt-exit-breakdown showing 'Stop-Loss: 39  Take-Profit: 15  זמן: 49' matching API; clearing SL/TP and re-running correctly hides bt-exit-breakdown; zero console errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/scan", "issue": "Concurrent POST /api/scan calls create duplicate active signals (race in dedup logic: find_one -> insert_one has no atomicity). Reproduces when 2+ pytest-xdist workers post scans in parallel. Sequential scans work correctly. Recommend: unique compound index on (ticker,type,status) filtered where status=active, or upsert-with-set pattern. Pre-existing, not introduced by iteration 4."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "engine.py backtest_ticker_sync: SL/TP intra-bar hit uses raw candle high/low but ENTRY uses close(i) - accurate. Exit_p is set exactly to sl_price/tp_price (theoretical fill, no slippage). Good conservative default: SL checked before TP in same bar. If both trigger on the entry bar's next bar with a big gap, SL fills at theoretical -sl%, but real fill could be worse (gap-down beyond SL). Consider a 'worst_case' option that uses candle open on gap bars.",
+    "engine.py backtest_ticker_sync: for j in range(i+1, i+horizon+1) - the +1 range is correct so that horizon=24 checks 24 bars. But note: exit at bar j=i+horizon is the last SL/TP check bar; if none hit, exit_p was pre-set to candles[i+horizon]['close'] which is time exit at bar horizon. Consistent.",
+    "server.py /api/backtest: sl/tp accepted as raw floats and silently clamped. Consider explicit Query(..., ge=0, le=50) for sl and Query(..., ge=0, le=100) for tp so out-of-range values fail-fast (422) instead of clamp - matches _bt_agg's other params behavior consideration from iter3.",
+    "server.py _bt_agg: 3-pass list comprehension over trades (for sl/tp/time). Small optimization: single pass with Counter but not critical.",
+    "Backtest.jsx: TIER_LABELS + ['strong','med','weak'] tuple still duplicated 3x (chart data, tier cards grid, table columns) - iter3 comment repeated. Extract TIERS_ORDER const.",
+    "Backtest.jsx bt-exit-breakdown: gate condition `result.sl_pct > 0 || result.tp_pct > 0` correctly matches API clamping (sl=-5 -> 0 hides panel). Good.",
+    "Backtest.jsx: SL/TP inputs use type='number' with min/max/step attributes - browser-enforced, but no client-side validation before submit. If a user types 200 in SL, backend clamps to 50 silently and the panel shows 'SL 50%'. Consider client-side warning when input exceeds max.",
+    "run_scan dedup race: server.py line 112-136 find_one then insert_one is not atomic; concurrent /api/scan calls can produce duplicate active signals (reproduced during pytest-xdist parallel test runs). Add DB-level uniqueness or use upsert."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (added 3 iteration-4 tests to TestBacktest: no_sl_tp_all_time_exits, with_sl_tp_exit_breakdown, clamps_sl_tp_out_of_range)"
+  ],
+  "success_rate": {"backend": "100% (27/27)", "frontend": "100% (all iteration 4 flows verified)"},
+  "test_credentials": "N/A - no auth",
+  "seed_data_creation": "Cleaned 20 stale duplicate active signals via dismiss (accumulated from prior xdist concurrent runs). Watchlist preserved intact (12 default tickers).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend suite at /app/backend/tests/backend_test.py now has 27 tests (24 from iter3 + 3 new for SL/TP). Run: `python -m pytest backend/tests/backend_test.py -v --junitxml=/app/test_reports/pytest/pytest_results.xml`. Iteration 4 confirmed working: NVDA 14d/24h sl=1 tp=2 -> 103 trades exactly (39 SL + 15 TP + 49 time exits), matching main-agent's manual verification. Backward compat: without sl/tp, all exits are time_exits. Clamping: sl=999->50, tp=-5->0 works. Frontend bt-exit-breakdown panel toggles correctly based on result.sl_pct/tp_pct > 0. NOTE: run_scan has a pre-existing dedup race (find_one->insert_one not atomic) that can produce duplicate active signals under concurrent POST /api/scan. If test_scan_dedup fails, clean state with: dismiss all actives then re-run.",
+  "rca of the issue": "test_scan_dedup transient failure RCA: pytest-xdist LoadScope keeps TestScanAndSignals on gw1, but other test classes (TestScanRealMetrics, backtests) also hit /api/scan on gw0. When two /api/scan calls overlap in time, both perform find_one BEFORE either insert_one, so both branches insert -> duplicate active (ticker,type). Sequential scans work fine (verified). Fix: enforce dedup at DB layer (unique partial index on {ticker,type,status:'active',created_at range} or atomic upsert with conflict-detected check). This is not iteration 4 regression - pre-existing."
+}
